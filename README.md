@@ -132,4 +132,5 @@ tail -f ~/.hermes/workspaces/matzip-bot/logs/matzip-bot.log     # 로그
 
 그림은 `assets/animals/<이름>_<나이>.png`(20종 × 7단계 = 140장, 256px 투명 PNG)이고, 카드 헤더 아래와 부화·성장 알림에 큰 이미지 블록으로 붙는다. 해당 나이 그림이 없으면 그보다 어린 단계 중 가장 가까운 그림, 없으면 이모지로 대신한다.
 - Slack 업로드: `python upload_animals.py` → 파일 id를 `data/animal_files.json`(`{"🦊": {"1": "F…", "10": "F…"}}`)에 저장. 이미 올린 항목은 건너뛰며, 그림을 바꿨다면 json에서 그 항목을 지우고 다시 실행한다. 봇 `files:write` 권한 필요.
+- 한 장 다시 만들기: `agent-secret run -- python gen_ages.py fox 40` (Pillow가 있는 파이썬, 3 크레딧)
 - 제작 방법: Meshy `nano-banana-2-lite`로 1살 그림을 기준으로 image-to-image 변환(프롬프트: 같은 캐릭터가 N살이 된 모습, 단색 마젠타 배경). Meshy 자체 배경 제거는 흰 배·테두리가 구멍 나서 다크 모드에서 깨지므로 쓰지 않고, `tools_cutout.py`(Pillow)로 모서리부터 flood fill 해 배경만 오린다. 1살 그림은 처음에 Meshy 배경 제거로 만들었고, 깨진 5종(곰·코알라·개구리·유니콘·용)만 새 방식으로 다시 만들었다.
