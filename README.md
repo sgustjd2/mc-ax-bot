@@ -9,6 +9,7 @@
 | 🍜 맛집 | `/맛집` `/맛집추가` `/뽑기`<br>`/한식` `/중식` `/일식` 등 | 도보 시간·가격·포장으로 찾기, 랜덤 뽑기 | [app/places](app/places/README.md) |
 | 🍽️ 점심 투표 | `/점심` | 평일 11:00에 후보 3곳, 11:20에 결정 | [app/lunch](app/lunch/README.md) |
 | ☕ 커피 뽑기 | `/커피` | 고른 사람 중 한 명이 쏘기 | [app/coffee](app/coffee/README.md) |
+| 🎲 이벤트 | `/펫 이벤트` · `/펫 퀴즈` · `/펫 소수결` | 함께 놀고 펫 XP 받기 | [app/events](app/events/README.md) |
 | 🐣 다마고치 | `/펫` | 활동하면 자라는 동물, 퀘스트·상점·대결 | [app/pet](app/pet/README.md) |
 
 ## 폴더 구조
@@ -22,6 +23,7 @@ mc-ax-bot/
 │   ├── core.py           공통: 설정·토큰·Slack 호출
 │   ├── places/           🍜 맛집 · 뽑기
 │   ├── lunch/            🍽️ 점심 투표
+│   ├── events/           🎲 퀴즈 · 소수결
 │   ├── coffee/           ☕ 커피 뽑기
 │   └── pet/              🐣 다마고치
 ├── tools/                가끔 손으로 돌리는 도구

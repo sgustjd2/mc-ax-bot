@@ -11,6 +11,7 @@ from typing import Any
 
 from app import core
 from app import scheduler
+from app.events import games
 from app.coffee import roulette
 from app.lunch import polls
 from app.pet import handlers
@@ -21,46 +22,44 @@ from app.places import picker
 from app.places import store
 from app.places import views
 
-HELP = f"""*🍽️ mc-ax 사용법*  (기준: {core.OFFICE['name']})
+HELP_SECTIONS = [
+    ("🍽️ 점심 · 커피", "`/점심` · 지금 점심 투표 열기\n"
+     "`/커피` · 같이 마실 사람을 고르고 커피 뽑기\n"
+     "점심 자동 투표는 평일 *11:00 시작 · 11:20 마감*이에요."),
+    ("🎲 채널 이벤트", "`/펫 이벤트` · 퀴즈와 소수결 게임 시작\n"
+     "3분 안에 참여하면 펫 XP를 받아요. 이벤트 XP는 하루 최대 6이에요."),
+    ("🐣 펫 키우기", "`/펫` · 내 펫 보기와 돌보기\n"
+     "`/펫 이름 몽실` · 이름 짓기\n"
+     "`/펫 순위` · 순위 보기  /  `/펫 팀` · 공동 펫 보기\n"
+     "출석·점심·놀이로 XP를 모아요. 상점·대결·선물은 카드의 *더 보기*에서 열어요."),
+    ("🍜 맛집 찾기", "`/맛집` · 가까운 맛집 목록\n"
+     "`/뽑기` · 맛집 한 곳 추천받기\n"
+     "`/맛집추가` · 새 맛집 등록\n"
+     "`/한식` · `/중식` · `/일식` 등 분류 이름으로도 찾을 수 있어요."),
+    ("🔎 검색 조건", "시간 · `도보 5분`  /  거리 · `500m`\n"
+     "가격 · `1만원`  /  포장 · `포장`\n"
+     "별점 · `별점4` 또는 `별점순`\n"
+     "예: `/맛집 도보 7분 포장 별점4`\n"
+     "조건을 함께 쓰면 모두 만족하는 곳을 찾아요."),
+    ("✏️ 정보 수정 · 공유", "맛집 목록 아래 *수정 · 삭제* 메뉴에서 정보를 고칠 수 있어요.\n"
+     "맛집 검색 결과는 나에게만 보여요. *채널에 공유*를 누르면 모두에게 보여요."),
+    ("⚙️ 자동 점심 투표", "`/점심 여기` · 이 채널에 자동 투표 설정\n"
+     "`/점심 끄기` · 자동 투표 해제\n"
+     "`/점심 마감` · 진행 중인 투표 마감\n"
+     "먼저 `/invite @mc-ax`로 봇을 채널에 초대해 주세요."),
+]
+HELP = "mc-ax 사용법\n\n" + "\n\n".join(f"{title}\n{body}" for title, body in HELP_SECTIONS)
 
-*분류별로 보기*
-{'  '.join(f'`{c}`' for c in finder.CATEGORY_COMMANDS)}
-뒤에 조건을 붙일 수 있어요 → `/한식 도보 5분`, `/일식 별점순`
 
-*🎲 오늘 뭐 먹지?* — `/뽑기`
-한 곳만 랜덤으로 골라 줘요. 조건도 붙일 수 있어요 → `/뽑기 도보 5분`, `/한식 뽑기`, `/맛집 뽑기 별점4`
-마음에 안 들면 [🎲 다시 뽑기], 정했으면 [📢 채널에 공유]
-
-*🍽️ 점심 같이 가요* — `/점심`
-후보 3곳을 올려서 같이 갈 곳에 투표해요. 평일 11:00에 자동으로 올라오고(`/점심 여기`로 채널 지정), 11:20에 마감해요.
-
-*🥚 펫* — `/펫` · `/펫 순위` · `/펫 팀` · `/펫 선물` · `/펫 이름 몽실`
-점심 투표에 참여하면 내 펫이 밥을 먹고 자라요. 맛집 등록·수정, 뽑기도 XP를 줘요.
-• 🌅 *출석*: 평일 아침 9시에 올라오는 출석체크 메시지(또는 펫 카드)의 버튼을 하루 한 번 누르면 연속 출석 🔥이 쌓여 XP가 늘어요 (5·10·20일째 보너스)
-• 🪙 *코인·퀘스트·상점*, 🥊 *대결*, 💞 *베프*, 📖 *도감*: 카드 아래 버튼에서 열어요 (자세한 건 ❓ 안내)
-• 🍙 *간식* · 🧼 *청소* · 🎮 *가위바위보*: 펫 카드의 버튼으로 돌봐 주세요. 먹으면 💩이 생기고, 3개 쌓이면 🤒 아파요. 놀아주면 😊 행복이 올라요 (자세한 건 카드의 ❓ 안내)
-• 💬 펫이 종 성격에 맞게 시간대별로 한마디를 해요
-• 🎁 *선물*: 동료 펫에게 간식을 보내면 서로 XP를 받아요 (같은 사람에겐 하루 한 번, 하루 3명까지)
-• 👥 *팀 펫*: 모두가 얻는 XP가 공동 펫에게 모여요. 금요일 17:30에 이번 주 MVP가 올라와요
-
-*☕ 커피 뽑기* — `/커피`
-창에서 사람들을 골라 돌려요. `/커피 @민수 @영희`처럼 바로 적어도 돼요. 결과는 <#{roulette.COFFEE_CHANNEL}>에 올라가요.
-커피를 쏜 사람의 펫은 *선행 보상 +8 XP*를 받고, *같은 멤버로 다시 돌리면 그 사람은 면제*(다른 사람이 쏴요)예요.
-
-*조건으로 찾기* — `/맛집` 뒤에 섞어 쓰기
-• `도보 5분` · `500m` · `1km` — 걸어가는 길 기준
-• `포장` — 포장 되는 곳 · `1만원` — 1인 가격대 상한
-• `별점4` — 카카오맵 별점 4.0 이상 · `별점순` — 별점 높은 순으로
-• `김치찌개` — 이름·추천 메뉴·분류에서 찾기
-예: `/맛집 도보 7분 포장 별점4`
-
-*등록·수정*
-• `/맛집추가` — 카카오맵에서 가게를 찾아 등록 (도보 시간·거리는 자동 계산)
-• 목록 맨 아래 `✏️ 수정 · 🗑️ 삭제` 메뉴 (누구나 고칠 수 있고 마지막 수정자가 남아요)
-
-응답은 나에게만 보여요. [📢 채널에 공유]를 누르면 모두에게 보여요.
-⭐ 별점(후기 수)은 카카오맵 기준이에요. 도보 시간은 OpenStreetMap 경로로 계산하고, 어림값은 `≈`로 표시해요.
-명령이 `dispatch_failed`로 실패하면 수신기가 꺼진 거예요 → `launchctl kickstart -k gui/$(id -u)/{core.SERVICE}`"""
+def help_blocks() -> list[dict[str, Any]]:
+    """기능별로 나눈 도움말. 긴 단일 메시지 대신 필요한 명령부터 찾게 한다."""
+    return [
+        {"type": "header", "text": {"type": "plain_text", "text": "📖 mc-ax 사용법"}},
+        *[{"type": "section", "text": {"type": "mrkdwn", "text": f"*{title}*\n{body}"}}
+          for title, body in HELP_SECTIONS],
+        {"type": "context", "elements": [{"type": "mrkdwn", "text":
+            f"맛집은 {core.esc(core.OFFICE['name'])} 기준이에요. 도보 시간의 ≈는 추정값이에요."}]},
+    ]
 
 
 def on_command(payload: dict[str, Any]) -> None:
@@ -82,7 +81,7 @@ def on_command(payload: dict[str, Any]) -> None:
                     [payload.get("user_id", ""), *users]))[:roulette.COFFEE_MAX] if payload.get("user_id") else users,
                     payload.get("channel_id", "")))
         elif arg in {"도움말", "help", "?", "사용법"}:
-            core.respond(url, HELP)
+            core.respond(url, HELP, help_blocks())
         else:
             if command in finder.CATEGORY_COMMANDS:  # /한식 도보 5분 → '한식 도보 5분'
                 arg = f"{finder.CATEGORY_COMMANDS[command]} {arg}".strip()
@@ -106,7 +105,15 @@ def on_action(payload: dict[str, Any]) -> None:
     if menu:  # 🎒 더 보기 메뉴: 고른 항목을 버튼처럼 처리한다
         aid = action["selected_option"]["value"]
     try:
-        if aid == "add":
+        if aid == "pet_events":
+            core.respond(url, "함께 놀고 펫 키우기", games.menu_blocks(), replace=True)
+        elif aid.startswith("evt_start_"):
+            core.respond(url, games.start((payload.get("channel") or {}).get("id", ""), aid.removeprefix("evt_start_")))
+        elif aid.startswith("evt_vote_"):
+            selected = json.loads(action.get("value") or "{}")
+            core.respond(url, games.vote((payload.get("channel") or {}).get("id", ""),
+                         selected.get("id", ""), user, selected.get("choice")))
+        elif aid == "add":
             core.open_view(payload["trigger_id"], forms.place_view(None, {"url": url}))
         elif aid == "share":
             title, blocks = views.list_message(action.get("value", ""), shared=True)

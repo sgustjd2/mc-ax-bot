@@ -148,7 +148,7 @@ def after_save(form: dict[str, Any], meta: dict[str, Any], user: str) -> None:
         word = "고쳤어요" if meta.get("id") else "등록했어요"
         core.respond(meta.get("url", ""), f"{place['name']} {word}", [
             {"type": "section", "text": {"type": "mrkdwn", "text": f"✅ *{core.esc(place['name'])}* {word}"}},
-            *views.place_card(place), *handlers.feed_note(pet.award(user, "snack"), "간식 주기")])
+            *views.place_card(place), *handlers.feed_note(pet.award(user, "snack"), "맛집 수정" if meta.get("id") else "맛집 등록")])
     except Exception as exc:
         core.log(traceback.format_exc())
         core.respond(meta.get("url", ""), f"⚠️ '{form['label']}' 저장에 실패했어요: {exc}")
