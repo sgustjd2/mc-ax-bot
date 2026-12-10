@@ -11,6 +11,7 @@ from typing import Any
 
 from app import core
 from app import scheduler
+from app.events import games
 from app.coffee import roulette
 from app.lunch import polls
 from app.pet import handlers
@@ -25,6 +26,8 @@ HELP_SECTIONS = [
     ("🍽️ 점심 · 커피", "`/점심` · 지금 점심 투표 열기\n"
      "`/커피` · 같이 마실 사람을 고르고 커피 뽑기\n"
      "점심 자동 투표는 평일 *11:00 시작 · 11:20 마감*이에요."),
+    ("🎲 채널 이벤트", "`/펫 이벤트` · 퀴즈와 소수결 게임 시작\n"
+     "3분 안에 참여하면 펫 XP를 받아요. 이벤트 XP는 하루 최대 6이에요."),
     ("🐣 펫 키우기", "`/펫` · 내 펫 보기와 돌보기\n"
      "`/펫 이름 몽실` · 이름 짓기\n"
      "`/펫 순위` · 순위 보기  /  `/펫 팀` · 공동 펫 보기\n"
@@ -102,7 +105,15 @@ def on_action(payload: dict[str, Any]) -> None:
     if menu:  # 🎒 더 보기 메뉴: 고른 항목을 버튼처럼 처리한다
         aid = action["selected_option"]["value"]
     try:
-        if aid == "add":
+        if aid == "pet_events":
+            core.respond(url, "함께 놀고 펫 키우기", games.menu_blocks(), replace=True)
+        elif aid.startswith("evt_start_"):
+            core.respond(url, games.start((payload.get("channel") or {}).get("id", ""), aid.removeprefix("evt_start_")))
+        elif aid.startswith("evt_vote_"):
+            selected = json.loads(action.get("value") or "{}")
+            core.respond(url, games.vote((payload.get("channel") or {}).get("id", ""),
+                         selected.get("id", ""), user, selected.get("choice")))
+        elif aid == "add":
             core.open_view(payload["trigger_id"], forms.place_view(None, {"url": url}))
         elif aid == "share":
             title, blocks = views.list_message(action.get("value", ""), shared=True)

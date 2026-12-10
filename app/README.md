@@ -10,6 +10,7 @@ scheduler.py ─┘ (30초마다: 점심 투표·출석체크·MVP)
 |---|---|
 | `router.py` | 슬래시 명령(`on_command`)·버튼(`on_action`)·창 제출(`handle_interactive`)을 기능으로 연결. 도움말 문구, 봇 시작(`main`) |
 | `scheduler.py` | 시간 맞춰 도는 작업 |
+| `events/games.py` | 퀴즈·소수결, 참여와 마감, 펫 XP 보상 |
 | `core.py` | 설정(`CONFIG`)·토큰(`secret`)·로그·Slack 호출(`slack_api`, `respond`, `open_view`) |
 
 ## 코드 규칙

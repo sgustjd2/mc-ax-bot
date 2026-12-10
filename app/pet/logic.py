@@ -225,7 +225,7 @@ def _new_badges(pet: dict[str, Any]) -> list[str]:
 
 
 def award(uid: str, kind: str, day: date | None = None, xp: int | None = None, mood: int | None = None,
-          stat: str | None = None) -> dict[str, Any]:
+          stat: str | None = None, event_id: str | None = None) -> dict[str, Any]:
     """보상을 준다. 하루 상한을 넘으면 0. xp를 주면 그 값으로, stat이면 그 누적 카운터도 올린다.
     {'gained', 'evolved'(새 단계 이름 또는 None), 'team_evolved', 'quest'(보너스 XP), 'new_badges', 'pet'}을 돌려준다."""
     day = day or today()
@@ -233,7 +233,20 @@ def award(uid: str, kind: str, day: date | None = None, xp: int | None = None, m
         pets = _load()
         pet = pets.setdefault(uid, _new(uid, day))
         done = pet["log"].setdefault(day.isoformat(), {})
-        if done.get(kind, 0) >= DAILY_CAP[kind]:
+        if kind == "event":
+            if not event_id:
+                raise ValueError("이벤트 보상에는 event_id가 필요해요")
+            receipts = done.setdefault("event_rewards", {})
+            if event_id in receipts:
+                return {"gained": 0, "previous_gained": receipts[event_id], "evolved": None,
+                        "team_evolved": None, "quest": 0, "new_badges": [], "pet": pet}
+            xp = min(max(xp or 0, 0), max(0, 6 - done.get("event_xp", 0)))
+            receipts[event_id] = xp
+            done["event_xp"] = done.get("event_xp", 0) + xp
+            if not xp:
+                _save(pets)
+                return {"gained": 0, "evolved": None, "team_evolved": None, "quest": 0, "new_badges": [], "pet": pet}
+        if kind != "event" and done.get(kind, 0) >= DAILY_CAP[kind]:
             return {"gained": 0, "evolved": None, "team_evolved": None, "quest": 0, "new_badges": [], "pet": pet}
         before = stage_index(pet)
         gained = REWARDS[kind] if xp is None else xp
@@ -601,7 +614,7 @@ def _hearts(value: int) -> str:
     return "💗" * n + "🤍" * (5 - n)
 
 
-MENU = [("pet_shop", "🛍️ 상점"), ("pet_battle", "🥊 대결"), ("pet_gift", "🎁 선물"), ("pet_dex", "📖 도감"),
+MENU = [("pet_events", "🎲 이벤트"), ("pet_shop", "🛍️ 상점"), ("pet_battle", "🥊 대결"), ("pet_gift", "🎁 선물"), ("pet_dex", "📖 도감"),
         ("pet_team", "👥 팀 펫"), ("pet_rank", "🏆 순위"), ("pet_help", "❓ 안내")]
 
 
@@ -674,7 +687,8 @@ def help_blocks() -> list[dict[str, Any]]:
          f"완료 보상 · *+{QUEST_BONUS[0]} XP · 코인 +{QUEST_BONUS[1]}*\n"
          "활동으로 모은 코인은 상점에서 쓸 수 있어요.\n"
          "출석할 때 월요일·금요일 보너스와 가끔 럭키 이벤트도 있어요."),
-        ("🎒 더 보기", f"*상점* · 코인으로 꾸미기 아이템 구매, 최대 {MAX_WORN}개 착용.\n"
+        ("🎒 더 보기", "*이벤트* · 퀴즈·소수결로 참여 +1 XP, 정답·승리 시 총 +3 XP. 하루 최대 6 XP.\n"
+         f"*상점* · 코인으로 꾸미기 아이템 구매, 최대 {MAX_WORN}개 착용.\n"
          "*대결* · 3판 2선승. 승리 +4 XP, 패배 +1 XP. 하루 3번, 같은 상대는 하루 한 번.\n"
          "*베프* · 같은 점심 후보를 골라 뽑힌 횟수가 3번 이상이면 표시돼요.\n"
          f"*도감* · 업적을 모아요. 달성할 때마다 코인 +{BADGE_COINS}."),

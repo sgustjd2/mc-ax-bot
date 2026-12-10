@@ -5,6 +5,7 @@ import json
 from typing import Any
 
 from app import core
+from app.events import games
 from app.pet import logic as pet
 
 
@@ -18,7 +19,11 @@ def on_pet_command(payload: dict[str, Any], arg: str, url: str) -> None:
             core.respond(url, "이름을 같이 써 주세요 → `/펫 이름 몽실`")
             return
         pet.rename(uid, name)
-    if arg == "순위":
+    if arg in {"이벤트", "게임"}:
+        core.respond(url, "함께 놀고 펫 키우기", games.menu_blocks())
+    elif arg in {"퀴즈", "소수결"}:
+        core.respond(url, games.start(payload.get("channel_id", ""), "quiz" if arg == "퀴즈" else "minority"))
+    elif arg == "순위":
         core.respond(url, "펫 순위", pet.ranking_blocks())
     elif arg == "팀":
         core.respond(url, "우리 팀 펫", pet.team_blocks())
