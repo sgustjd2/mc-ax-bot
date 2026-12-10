@@ -7,20 +7,20 @@ import json
 import urllib.parse
 import urllib.request
 
-import mc_ax_bot as mb
-import pet
+from app import core
+from app.pet import logic as pet
 
-OUT = mb.ROOT / "data" / "animal_files.json"
+OUT = core.ROOT / "data" / "animal_files.json"
 
 
 def post(url: str, body: bytes, headers: dict[str, str]) -> bytes:
-    req = urllib.request.Request(url, data=body, method="POST", headers={"User-Agent": mb.USER_AGENT, **headers})
+    req = urllib.request.Request(url, data=body, method="POST", headers={"User-Agent": core.USER_AGENT, **headers})
     with urllib.request.urlopen(req, timeout=60) as resp:
         return resp.read()
 
 
 def upload(emoji: str, name: str, age: int, token: str) -> str:
-    path = mb.ROOT / "assets" / "animals" / f"{name}_{age}.png"
+    path = core.ROOT / "assets" / "animals" / f"{name}_{age}.png"
     data = path.read_bytes()
     form = urllib.parse.urlencode({"filename": path.name, "length": len(data)}).encode()
     res = json.loads(post("https://slack.com/api/files.getUploadURLExternal", form,
@@ -37,7 +37,7 @@ def upload(emoji: str, name: str, age: int, token: str) -> str:
 
 
 def main() -> None:
-    token = mb.secret("MATZIP_SLACK_BOT_TOKEN")
+    token = core.secret("MATZIP_SLACK_BOT_TOKEN")
     saved = json.loads(OUT.read_text(encoding="utf-8")) if OUT.exists() else {}
     for emoji, name in pet.ANIMAL_IMAGES.items():
         mine = saved.get(emoji)
@@ -45,7 +45,7 @@ def main() -> None:
             mine = {"1": mine}
         mine = saved[emoji] = mine if isinstance(mine, dict) else {}
         for age in pet.STAGE_AGES[1:]:
-            if str(age) in mine or not (mb.ROOT / "assets" / "animals" / f"{name}_{age}.png").exists():
+            if str(age) in mine or not (core.ROOT / "assets" / "animals" / f"{name}_{age}.png").exists():
                 continue
             mine[str(age)] = upload(emoji, name, age, token)
             OUT.write_text(json.dumps(saved, ensure_ascii=False, indent=1), encoding="utf-8")

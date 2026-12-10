@@ -13,7 +13,7 @@ from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
-PET_PATH = Path(__file__).resolve().parent / "data" / "pets.json"
+PET_PATH = Path(__file__).resolve().parents[2] / "data" / "pets.json"
 KST = timezone(timedelta(hours=9))
 _lock = threading.RLock()
 

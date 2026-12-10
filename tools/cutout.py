@@ -2,7 +2,7 @@
 
 Meshy의 배경 제거는 흰 배·테두리를 구멍으로 처리해 다크 모드에서 깨지므로, 단색 배경으로 만들게 한 뒤
 네 모서리에서 flood fill 로 '바깥 배경'만 지운다(캐릭터 안쪽은 그대로).
-사용: python tools_cutout.py 입력.png 출력.png   (Pillow 필요 — 프로젝트 의존성이 아니라 이미지 제작용)
+사용: python -m tools.cutout 입력.png 출력.png   (Pillow 필요 — 프로젝트 의존성이 아니라 이미지 제작용)
 """
 import sys
 

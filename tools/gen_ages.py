@@ -1,6 +1,6 @@
 """동물 나이 단계 그림 한 장을 Meshy image-to-image로 만들고 배경을 오려 assets/animals/에 저장한다.
 
-    agent-secret run -- python gen_ages.py fox 40     # MESHY_API_KEY 필요, 한 장에 3 크레딧, Pillow 필요
+    agent-secret run -- python -m tools.gen_ages fox 40     # MESHY_API_KEY 필요, 한 장에 3 크레딧, Pillow 필요
 
 1살 그림(assets/animals/<이름>_1.png)을 기준으로 10·20·40·60·80·100살을 만든다. 원본은 data/ages_raw/에 남는다.
 """
@@ -12,10 +12,10 @@ import time
 import urllib.request
 from pathlib import Path
 
-from pet import ANIMAL_IMAGES
-from tools_cutout import cutout
+from app.pet.logic import ANIMAL_IMAGES
+from tools.cutout import cutout
 
-ROOT = Path(__file__).resolve().parent
+ROOT = Path(__file__).resolve().parents[1]
 ASSETS = ROOT / "assets" / "animals"
 RAW = ROOT / "data" / "ages_raw"
 AGES = {
@@ -70,4 +70,4 @@ if __name__ == "__main__":
     args = sys.argv[1:]
     if len(args) != 2 or args[0] not in ANIMAL_IMAGES.values() or args[1] not in map(str, AGES):
         raise SystemExit(__doc__)
-    print(f"저장: {make(args[0], int(args[1]))}  → data/animal_files.json에서 이 항목을 지우고 upload_animals.py 실행")
+    print(f"저장: {make(args[0], int(args[1]))}  → data/animal_files.json에서 이 항목을 지우고 python -m tools.upload_animals 실행")
