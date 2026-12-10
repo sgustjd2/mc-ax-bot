@@ -1,4 +1,4 @@
-"""네트워크 없이 조건 해석·필터·창·저장 흐름을 확인한다.  .venv/bin/python -m unittest test_matzip -v"""
+"""네트워크 없이 조건 해석·필터·창·저장 흐름을 확인한다.  .venv/bin/python -m unittest test_mc_ax_bot -v"""
 import json
 import tempfile
 from datetime import datetime, timedelta
@@ -6,7 +6,7 @@ import unittest
 from pathlib import Path
 from unittest import mock
 
-import matzip_bot as mb
+import mc_ax_bot as mb
 
 DOC = {"id": "123", "place_name": "예시식당", "category_name": "음식점 > 한식 > 육류,고기 > 삼겹살",
        "address_name": f"서울 {mb.CONFIG['district']} 예시동 1", "road_address_name": f"서울 {mb.CONFIG['district']} 예시로 1",

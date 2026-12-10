@@ -7,7 +7,7 @@ import json
 import urllib.parse
 import urllib.request
 
-import matzip_bot as mb
+import mc_ax_bot as mb
 import pet
 
 OUT = mb.ROOT / "data" / "animal_files.json"

@@ -17,7 +17,7 @@ import urllib.parse
 import uuid
 from datetime import datetime
 
-import matzip_bot as mb
+import mc_ax_bot as mb
 
 CANDIDATES = mb.ROOT / "data" / "candidates.json"
 IMPORTER = "카카오맵 일괄 등록"

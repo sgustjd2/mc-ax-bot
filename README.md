@@ -1,4 +1,4 @@
-# mc-ax (회사 주변 맛집·점심·펫·커피 Slack 봇, 예전 이름 맛집봇)
+# mc-ax-bot (회사 주변 맛집·점심·펫·커피 Slack 봇)
 
 Slack에서 회사 주변 맛집을 함께 등록·수정·삭제하고,
 **도보 N분 / 걷는 거리 / 포장 가능 / 메뉴 종류 / 가격대** 조건으로 찾아 보는 봇.
@@ -82,15 +82,15 @@ cp config.example.json config.local.json
 
 | 부분 | 위치 |
 |---|---|
-| 봇 코드 | `matzip_bot.py` (slack_sdk Socket Mode, 공개 주소 필요 없음) |
-| 테스트 | `.venv/bin/python -m unittest test_matzip -v` (네트워크 없이 조건 해석·필터·추가/수정/삭제·뽑기·목록 모양) |
+| 봇 코드 | `mc_ax_bot.py` (slack_sdk Socket Mode, 공개 주소 필요 없음) |
+| 테스트 | `.venv/bin/python -m unittest test_mc_ax_bot -v` (네트워크 없이 조건 해석·필터·추가/수정/삭제·뽑기·목록 모양) |
 | 일괄 등록 도구 | `import_kakao.py`(후보 검색·등록), `merge_ratings.py`(읽은 별점 합치기) |
 | 데이터 | `data/places.json`(맛집), `data/pets.json`(펫), `data/team.json`(팀 펫), `data/coffee.json`(멤버 조합별 커피 면제자), `data/lunch.json`(오늘 투표·자동 채널) — 모두 원자적 저장 |
 | 펫 로직 | `pet.py` (Slack·맛집 데이터를 모르는 순수 로직) |
-| 로그 | `logs/matzip-bot.log` |
-| 상시 실행 | launchd `local.hermes.matzip-bot` (`~/Library/LaunchAgents/local.hermes.matzip-bot.plist`, 틀은 `local.hermes.matzip-bot.plist.example`), KeepAlive |
+| 로그 | `logs/mc-ax-bot.log` |
+| 상시 실행 | launchd `local.hermes.mc-ax-bot` (`~/Library/LaunchAgents/local.hermes.mc-ax-bot.plist`, 틀은 `local.hermes.mc-ax-bot.plist.example`), KeepAlive |
 | 파이썬 | `.venv` (homebrew python 3.15 + slack_sdk 3.49.0) |
-| Slack 앱 | "mc-ax" (봇 핸들도 `mc-ax`, 예전 이름 맛집봇), 매니페스트 원본 `slack-manifest.json` — 슬래시 명령 16개(`/맛집` `/맛집추가` `/뽑기` `/점심` `/펫` `/커피` + 분류 10개; `/커피`만 멘션을 받으려고 `should_escape: true`) |
+| Slack 앱 | "mc-ax" (봇 핸들도 `mc-ax`), 매니페스트 원본 `slack-manifest.json` — 슬래시 명령 16개(`/맛집` `/맛집추가` `/뽑기` `/점심` `/펫` `/커피` + 분류 10개; `/커피`만 멘션을 받으려고 `should_escape: true`) |
 
 퇴근알리미(`subway-commute-bot`)와는 앱·토큰·코드·프로세스가 모두 따로다.
 
@@ -113,15 +113,15 @@ cp config.example.json config.local.json
 - 한 `actions` 블록의 `action_id`는 서로 달라야 하고, 링크가 있는 메시지는 `unfurl_links: false`로 보낸다(카카오맵 링크가 큰 미리보기로 펼쳐짐).
 
 ```bash
-launchctl kickstart -k gui/$(id -u)/local.hermes.matzip-bot   # 재시작
-launchctl list | grep matzip                                    # 실행 중인지 (PID)
-tail -f ~/.hermes/workspaces/matzip-bot/logs/matzip-bot.log     # 로그
+launchctl kickstart -k gui/$(id -u)/local.hermes.mc-ax-bot   # 재시작
+launchctl list | grep mc-ax                                     # 실행 중인지 (PID)
+tail -f ~/.hermes/workspaces/mc-ax-bot/logs/mc-ax-bot.log     # 로그
 ```
 
 - 슬래시 명령을 새로 만들 때는 코드(`CATEGORY_COMMANDS` 등)와 Slack 앱 설정 → App Manifest(`slack-manifest.json`)를 함께 고치고 저장해야 한다.
 - Slack에서 `dispatch_failed`가 나면 수신기가 꺼진 것이다 → 재시작.
 - 가게 검색칸에 아무것도 안 뜨면 카카오 키나 카카오맵 사용 설정을 확인한다(로그에 `카카오 검색 실패`).
-- 처음 설치: `local.hermes.matzip-bot.plist.example`을 `local.hermes.matzip-bot.plist`로 복사해 `/PATH/TO/matzip-bot`을 실제 경로로 바꾼 뒤 `cp local.hermes.matzip-bot.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.hermes.matzip-bot.plist`
+- 처음 설치: `local.hermes.mc-ax-bot.plist.example`을 `local.hermes.mc-ax-bot.plist`로 복사해 `/PATH/TO/mc-ax-bot`을 실제 경로로 바꾼 뒤 `cp local.hermes.mc-ax-bot.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.hermes.mc-ax-bot.plist`
 
 
 ### 펫 카드 구성
