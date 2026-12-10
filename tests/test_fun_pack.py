@@ -131,3 +131,24 @@ class FunPackTest(BotTestCase):
         h, m = drop.scheduled_time(now.date())
         self.assertFalse((10, 55) <= (h, m) <= (11, 25))
         self.assertFalse((14, 55) <= (h, m) <= (15, 10))
+
+    @mock.patch.object(core, "respond")
+    @mock.patch.object(core, "slack_api", return_value={"ts": "60.1"})
+    def test_notice_channel_help_and_patch_notes(self, api, respond):
+        # 공지 채널 미지정 시 /펫 패치노트는 나에게만 최신 패치노트를 보여 준다
+        router.on_command({"command": "/펫", "text": "패치노트", "user_id": "U1", "channel_id": "C1", "response_url": "http://r"})
+        self.assertEqual(api.call_count, 0)
+        self.assertIn("패치노트", respond.call_args.args[1])
+        # /펫 공지여기 → 도움말 + 최신 패치노트 2건 게시
+        router.on_command({"command": "/펫", "text": "공지여기", "user_id": "U1", "channel_id": "C_NOTICE", "response_url": "http://r"})
+        self.assertEqual([c.args[0] for c in api.call_args_list], ["chat.postMessage", "chat.postMessage"])
+        self.assertIn("전용 채널", respond.call_args.args[1])
+        # /펫 도움말올리기 → 기존 도움말 메시지를 chat.update로 갱신
+        api.reset_mock()
+        router.on_command({"command": "/펫", "text": "도움말올리기", "user_id": "U1", "channel_id": "C_NOTICE", "response_url": "http://r"})
+        self.assertEqual(api.call_args.args[0], "chat.update")
+        # 같은 버전 중복 게시 방지
+        api.reset_mock()
+        router.on_command({"command": "/펫", "text": "패치노트", "user_id": "U1", "channel_id": "C_NOTICE", "response_url": "http://r"})
+        self.assertEqual(api.call_count, 0)
+        self.assertIn("이미", respond.call_args.args[1])

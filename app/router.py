@@ -17,6 +17,7 @@ from app.coffee import roulette
 from app.events import drop
 from app.events import games
 from app.lunch import polls
+from app.notice import board as notice
 from app.pet import handlers
 from app.pet import logic as pet
 from app.places import finder
@@ -51,9 +52,9 @@ HELP_SECTIONS = [
      "조건을 함께 쓰면 모두 만족하는 곳을 찾아요."),
     ("✏️ 정보 수정 · 공유", "맛집 목록 아래 *수정 · 삭제* 메뉴에서 정보를 고칠 수 있어요.\n"
      "맛집 검색 결과는 나에게만 보여요. *채널에 공유*를 누르면 모두에게 보여요."),
-    ("⚙️ 자동 점심 투표", "`/점심 여기` · 이 채널에 자동 투표 설정\n"
-     "`/점심 끄기` · 자동 투표 해제\n"
-     "`/점심 마감` · 진행 중인 투표 마감\n"
+    ("⚙️ 자동 점심 투표 · 공지 채널", "`/점심 여기` · 이 채널에 자동 투표 설정 (`끄기`, `마감`)\n"
+     "`/펫 공지여기` · 이 채널을 패치노트·도움말 전용 채널로 지정\n"
+     "`/펫 패치노트` · 최신 패치노트 올리기  /  `/펫 도움말올리기` · 도움말 갱신\n"
      "먼저 `/invite @mc-ax`로 봇을 채널에 초대해 주세요."),
 ]
 HELP = "mc-ax 사용법\n\n" + "\n\n".join(f"{title}\n{body}" for title, body in HELP_SECTIONS)
@@ -79,7 +80,17 @@ def on_command(payload: dict[str, Any]) -> None:
         elif command == "/점심":
             polls.on_lunch_command(payload, arg, url)
         elif command == "/펫":
-            handlers.on_pet_command(payload, arg, url)
+            if arg == "공지여기":
+                core.respond(url, notice.set_channel(payload.get("channel_id", ""), help_blocks()))
+            elif arg == "도움말올리기":
+                core.respond(url, notice.post_help(help_blocks()))
+            elif arg in {"패치노트", "패치노트 다시"}:
+                if notice.load().get("channel"):
+                    core.respond(url, notice.post_patch_notes(force=(arg == "패치노트 다시")))
+                else:
+                    core.respond(url, "최신 패치노트", notice.patch_note_blocks())
+            else:
+                handlers.on_pet_command(payload, arg, url)
         elif command == "/생일":
             if arg == "안내":
                 core.respond(url, birthday.post_announce(payload.get("channel_id", "")))

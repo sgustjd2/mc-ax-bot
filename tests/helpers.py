@@ -10,6 +10,7 @@ from app.coffee import orders
 from app.events import drop
 from app.events import games
 from app.lunch import polls
+from app.notice import board as notice
 from app.pet import logic as pet
 from app.places import store
 from app.wellness import nudge as wellness
@@ -40,6 +41,7 @@ class BotTestCase(unittest.TestCase):
                         mock.patch.object(wellness, "WELLNESS_PATH", tmp / "wellness.json"),
                         mock.patch.object(drop, "DROP_PATH", tmp / "lucky_drop.json"),
                         mock.patch.object(games, "STATE_PATH", tmp / "events.json"),
+                        mock.patch.object(notice, "NOTICE_PATH", tmp / "notice.json"),
                         mock.patch.object(pet, "quests", lambda uid, day: ["checkin", "_a", "_b"]),  # 퀘스트 보너스가 XP 계산에 안 섞이게
                         mock.patch.object(core, "log")]
         for pt in self.patches:
