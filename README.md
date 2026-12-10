@@ -7,7 +7,7 @@
 | 기능 | Slack 명령 | 하는 일 | 설명서 |
 |---|---|---|---|
 | 🍜 맛집 | `/맛집` `/맛집추가` `/뽑기`<br>`/한식` `/중식` `/일식` 등 | 도보 시간·가격·포장으로 찾기, 랜덤 뽑기 | [app/places](app/places/README.md) |
-| 🍽️ 점심 투표 | `/점심` | 평일 11:20에 후보 3곳, 11:50에 결정 | [app/lunch](app/lunch/README.md) |
+| 🍽️ 점심 투표 | `/점심` | 평일 11:00에 후보 3곳, 11:20에 결정 | [app/lunch](app/lunch/README.md) |
 | ☕ 커피 뽑기 | `/커피` | 고른 사람 중 한 명이 쏘기 | [app/coffee](app/coffee/README.md) |
 | 🐣 다마고치 | `/펫` | 활동하면 자라는 동물, 퀘스트·상점·대결 | [app/pet](app/pet/README.md) |
 
