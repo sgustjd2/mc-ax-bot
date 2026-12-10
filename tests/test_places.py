@@ -105,8 +105,10 @@ class FlowTest(unittest.TestCase):
         cmd = {"command": "/한식", "text": "도보 5분", "response_url": "http://r", "user_id": "U1"}
         router.on_command(cmd)
         self.assertEqual(respond.call_args.args[1], "🍲 한식 맛집 1곳")
-        # 수정 (재시작으로 캐시가 비어도 기존 좌표 사용)
+        # 수정 (재시작으로 캐시가 비어도 기존 좌표 사용, 별점은 그대로 남아야 한다)
         store._kakao_cache.clear()
+        p = {**p, "rating": 4.3, "reviews": 21, "rating_at": "2026-12-09"}
+        store.save_places([p])
         view = forms.place_view(p, {"id": p["id"], "url": "http://r"})
         self.assertEqual(view["blocks"][1]["element"]["initial_option"]["value"], "123")
         body, job = self.submit(self.fill(view, price={"v": {"selected_option": {"value": "~1만원"}}},
@@ -115,6 +117,7 @@ class FlowTest(unittest.TestCase):
         [p2] = store.load_places()
         self.assertEqual((p2["id"], p2["price"], p2["takeout"], p2["created_by"], p2["updated_by"]),
                          (p["id"], "~1만원", "no", "U1", "U2"))
+        self.assertEqual((p2.get("rating"), p2.get("reviews"), p2.get("rating_at")), (4.3, 21, "2026-12-09"))
         self.assertIn("고쳤어요", respond.call_args.args[1])
         # 삭제
         body, job = router.handle_interactive({"type": "view_submission", "user": {"id": "U3"}, "view": {

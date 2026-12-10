@@ -15,8 +15,8 @@ from app.places import store
 from app.places import views
 
 LUNCH_PATH = core.ROOT / "data" / "lunch.json"
-LUNCH_OPEN = (11, 20)   # 평일 이 시각부터 채널에 점심 투표를 자동으로 올린다
-LUNCH_CLOSE = (11, 50)  # 이 시각에 마감하고 가장 많이 고른 곳을 정한다
+LUNCH_OPEN = (11, 0)    # 평일 이 시각부터 채널에 점심 투표를 자동으로 올린다
+LUNCH_CLOSE = (11, 20)  # 이 시각에 마감하고 가장 많이 고른 곳을 정한다
 LUNCH_CANDIDATES = 3
 LUNCH_RECENT = 12       # 최근 후보로 올린 곳은 한동안 뺀다
 
@@ -87,7 +87,7 @@ def lunch_blocks(poll: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
 
 def open_lunch(channel: str, now: datetime | None = None) -> tuple[dict[str, Any], bool]:
     """오늘 투표를 채널에 올린다. (투표, 새로 올렸는지). 이미 있으면 그걸 돌려준다.
-    마감은 11:50, 늦게 직접 열었으면 열고 30분 뒤."""
+    마감은 11:20, 늦게 직접 열었으면 열고 10분 뒤."""
     now = now or datetime.now(core.KST)
     with _lunch_lock:
         state, day = load_lunch(), now.date().isoformat()
@@ -97,7 +97,7 @@ def open_lunch(channel: str, now: datetime | None = None) -> tuple[dict[str, Any
         if not cands:
             raise RuntimeError("후보로 올릴 맛집이 없어요 (도보 10분 안 식사 맛집)")
         close_at = max(now.replace(hour=LUNCH_CLOSE[0], minute=LUNCH_CLOSE[1], second=0, microsecond=0),
-                       now + timedelta(minutes=30))
+                       now + timedelta(minutes=10))
         poll = {"date": day, "channel": channel, "ts": "", "candidates": [c["id"] for c in cands], "votes": {},
                 "close_at": close_at.isoformat(), "closed": False, "winner": None, "evolved": []}
         title, blocks = lunch_blocks(poll)
@@ -153,7 +153,7 @@ def close_lunch() -> dict[str, Any] | None:
 
 
 def lunch_tick(now: datetime) -> None:
-    """30초마다: 평일 11:20에 올리고 11:50에 마감한다. 놓친 지난 투표는 정리한다."""
+    """30초마다: 평일 11:00에 올리고 11:20에 마감한다. 놓친 지난 투표는 정리한다."""
     day = now.date().isoformat()
     with _lunch_lock:
         state = load_lunch()

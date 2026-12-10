@@ -106,7 +106,8 @@ def save_place(form: dict[str, Any], meta: dict[str, Any], user_id: str) -> dict
     old = store.get_place(meta["id"]) if meta.get("id") else None
     if old and old.get("kakao_id") == form["kakao_id"]:
         loc = {k: old[k] for k in ("kakao_id", "name", "kakao_category", "address", "road_address", "phone", "url",
-                                   "lat", "lon", "straight_m", "walk_m", "walk_min", "walk_approx") if k in old}
+                                   "lat", "lon", "straight_m", "walk_m", "walk_min", "walk_approx",
+                                   "rating", "reviews", "rating_at") if k in old}
         if old.get("walk_approx"):  # 지난번에 어림값이었으면 경로를 다시 구해 본다
             loc.update(store.walking(old["lat"], old["lon"]))
     else:

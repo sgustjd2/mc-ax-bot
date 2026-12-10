@@ -40,27 +40,28 @@ class LunchTest(BotTestCase):
     def test_lunch_tick(self, api):
         kst = core.KST
         polls.save_lunch({"channel": "C1"})
-        polls.lunch_tick(datetime(2026, 12, 12, 11, 30, tzinfo=kst))  # 토요일
+        polls.lunch_tick(datetime(2026, 12, 12, 11, 5, tzinfo=kst))  # 토요일
         self.assertFalse(api.called)
-        polls.lunch_tick(datetime(2026, 12, 9, 11, 10, tzinfo=kst))  # 너무 이름
+        polls.lunch_tick(datetime(2026, 12, 9, 10, 50, tzinfo=kst))  # 너무 이름
         self.assertFalse(api.called)
-        polls.lunch_tick(datetime(2026, 12, 9, 11, 20, tzinfo=kst))
+        polls.lunch_tick(datetime(2026, 12, 9, 11, 0, tzinfo=kst))
         self.assertEqual(api.call_args.args[0], "chat.postMessage")
-        polls.lunch_tick(datetime(2026, 12, 9, 11, 40, tzinfo=kst))
+        self.assertEqual(polls.load_lunch()["today"]["close_at"], datetime(2026, 12, 9, 11, 20, tzinfo=kst).isoformat())
+        polls.lunch_tick(datetime(2026, 12, 9, 11, 15, tzinfo=kst))
         self.assertFalse(polls.load_lunch()["today"]["closed"])
-        polls.lunch_tick(datetime(2026, 12, 9, 11, 55, tzinfo=kst))
+        polls.lunch_tick(datetime(2026, 12, 9, 11, 20, tzinfo=kst))  # 점심(11:30) 전에 결정
         self.assertTrue(polls.load_lunch()["today"]["closed"])
-        # 늦게 직접 연 투표는 열고 30분 뒤에 마감 (열자마자 닫히면 안 된다)
+        # 늦게 직접 연 투표는 열고 10분 뒤에 마감 (열자마자 닫히면 안 된다)
         poll, _ = polls.open_lunch("C1", datetime(2026, 12, 10, 14, 0, tzinfo=kst))
-        self.assertEqual(poll["close_at"], datetime(2026, 12, 10, 14, 30, tzinfo=kst).isoformat())
-        polls.lunch_tick(datetime(2026, 12, 10, 14, 10, tzinfo=kst))
+        self.assertEqual(poll["close_at"], datetime(2026, 12, 10, 14, 10, tzinfo=kst).isoformat())
+        polls.lunch_tick(datetime(2026, 12, 10, 14, 5, tzinfo=kst))
         self.assertFalse(polls.load_lunch()["today"]["closed"])
-        polls.lunch_tick(datetime(2026, 12, 10, 14, 31, tzinfo=kst))
+        polls.lunch_tick(datetime(2026, 12, 10, 14, 11, tzinfo=kst))
         self.assertTrue(polls.load_lunch()["today"]["closed"])
         # 올리기에 실패하면 그날은 다시 시도하지 않는다
         polls.save_lunch({"channel": "C1"})
         api.side_effect = RuntimeError("not_in_channel")
         api.reset_mock()
-        polls.lunch_tick(datetime(2026, 12, 11, 11, 25, tzinfo=kst))
-        polls.lunch_tick(datetime(2026, 12, 11, 11, 26, tzinfo=kst))
+        polls.lunch_tick(datetime(2026, 12, 11, 11, 5, tzinfo=kst))
+        polls.lunch_tick(datetime(2026, 12, 11, 11, 6, tzinfo=kst))
         self.assertEqual(api.call_count, 1)
