@@ -1,11 +1,50 @@
-# mc-ax-bot (회사 주변 맛집·점심·펫·커피 Slack 봇)
+# mc-ax-bot
 
-Slack에서 회사 주변 맛집을 함께 등록·수정·삭제하고,
-**도보 N분 / 걷는 거리 / 포장 가능 / 메뉴 종류 / 가격대** 조건으로 찾아 보는 봇.
+회사 주변 맛집을 찾고, 점심을 같이 정하고, 커피 당번을 뽑고, 펫을 키우는 팀 Slack 봇.
 
-## 설정
+## 기능
 
-회사 위치·채널 ID 같은 사내 값은 저장소에 올리지 않는다. 예시를 복사해 실제 값을 채운다(없으면 예시 값으로 동작).
+| 기능 | Slack 명령 | 하는 일 | 설명서 |
+|---|---|---|---|
+| 🍜 맛집 | `/맛집` `/맛집추가` `/뽑기`<br>`/한식` `/중식` `/일식` 등 | 도보 시간·가격·포장으로 찾기, 랜덤 뽑기 | [app/places](app/places/README.md) |
+| 🍽️ 점심 투표 | `/점심` | 평일 11:20에 후보 3곳, 11:50에 결정 | [app/lunch](app/lunch/README.md) |
+| ☕ 커피 뽑기 | `/커피` | 고른 사람 중 한 명이 쏘기 | [app/coffee](app/coffee/README.md) |
+| 🐣 다마고치 | `/펫` | 활동하면 자라는 동물, 퀘스트·상점·대결 | [app/pet](app/pet/README.md) |
+
+## 폴더 구조
+
+```
+mc-ax-bot/
+├── mc_ax_bot.py          실행 파일 (여기서 시작)
+├── app/
+│   ├── router.py         명령·버튼을 각 기능으로 나눠 줌
+│   ├── scheduler.py      시간 맞춰 도는 자동 작업
+│   ├── core.py           공통: 설정·토큰·Slack 호출
+│   ├── places/           🍜 맛집 · 뽑기
+│   ├── lunch/            🍽️ 점심 투표
+│   ├── coffee/           ☕ 커피 뽑기
+│   └── pet/              🐣 다마고치
+├── tools/                가끔 손으로 돌리는 도구
+├── tests/                기능별 테스트
+├── assets/animals/       동물 그림 140장
+└── slack-manifest.json   Slack 앱 설정
+```
+
+## 어디를 고치면 되나
+
+| 바꾸고 싶은 것 | 파일 |
+|---|---|
+| 목록·가게 카드 모양 | `app/places/views.py` |
+| 검색 조건 (`도보 5분`, `별점4` …) | `app/places/finder.py` |
+| 맛집 추가·수정 창 | `app/places/forms.py` |
+| 점심 투표 시각·후보 수 | `app/lunch/polls.py` 맨 위 |
+| 커피 뽑기 화면 | `app/coffee/roulette.py` |
+| 펫 XP·상점 가격·성장 단계 | `app/pet/logic.py` 맨 위 |
+| 새 슬래시 명령 | `app/router.py` + `slack-manifest.json` ([방법](app/README.md)) |
+
+## 시작하기
+
+**1. 설정** — 회사 위치와 채널 ID는 저장소에 없다. 예시를 복사해 채운다.
 
 ```bash
 cp config.example.json config.local.json
@@ -14,123 +53,69 @@ cp config.example.json config.local.json
 | 키 | 내용 |
 |---|---|
 | `office` | 기준 위치 `{"name": 화면에 보일 이름, "lat": 위도, "lon": 경도}` |
-| `district` | 주소를 짧게 보일 때 앞에서 떼는 구 이름 (`서울 ○○구` 생략) |
+| `district` | 주소를 짧게 보일 때 떼는 구 이름 (`서울 ○○구` 생략) |
 | `coffee_channel` | 커피 뽑기 결과를 올릴 Slack 채널 ID |
 
-`config.local.json`·`data/`·`logs/`·실제 plist는 `.gitignore`에 있다.
-
-## 명령
-
-| 명령 | 하는 일 |
-|---|---|
-| `/맛집` | 전체 목록 (도보 가까운 순, 12곳씩 — `다음 12곳 ▶` 버튼으로 넘김). 걸어서 5분 이내 / 5~10분 / 10분 넘게로 묶어 보여 줌 |
-| `/한식` `/중식` `/일식` `/양식` `/분식` `/아시안` `/고기` `/패스트푸드` `/술집` `/디저트` | 분류별 목록. 뒤에 조건을 붙일 수 있음 (`/한식 도보 5분`, `/일식 별점순`) |
-| `/뽑기` | 🎲 오늘 뭐 먹지? — 조건에 맞는 곳 중 **한 곳만 랜덤**으로. 조건도 붙일 수 있음(`/뽑기 도보 5분`, `/한식 뽑기`, `/맛집 뽑기 별점4`). 분류를 안 정하면 술집·카페는 빼고 뽑음. `🎲 다시 뽑기`(바로 앞에 나온 곳은 피함, 3번 넘게 뽑으면 "그만 고르고 가요" 😆) · `📢 채널에 공유`(공유 글의 `🎲 나도 뽑기`는 누른 사람에게만 새로 뽑아 줌). 목록 아래 `🎲 하나만 뽑기` 버튼도 같은 기능 |
-| `/점심` | 🍽️ **점심 같이 가요** — 도보 10분 안 식사 맛집 3곳(분류가 겹치지 않게, 최근에 나온 곳 제외)을 올려 투표. 여러 곳 골라도 되고 다시 누르면 취소. 평일 11:20에 자동으로 올라오고 11:50에 마감(직접 늦게 열면 30분 뒤 마감). 마감하면 가장 많이 고른 곳(동점은 랜덤)을 알리고 참여자의 펫이 밥을 먹음 |
-| `/점심 여기` · `/점심 끄기` · `/점심 마감` | 자동 투표를 올릴 채널을 이 채널로 지정(봇을 `/invite @mc-ax`로 초대해야 함) · 자동 끄기 · 지금 마감 |
-| `/펫` · `/펫 순위` · `/펫 팀` · `/펫 선물` · `/펫 이름 몽실` | 🥚 **다마고치** — 사람마다 한 마리. 카드 버튼으로 돌본다: 🍙 간식(배고픔 일부 해결, 하루 2번, 먹으면 💩) · 🧼 청소(💩 3개면 🤒 아픔) · 🎮 가위바위보(하루 3판, 이기면 +3 XP·행복↑) · 🌅 출석(하루 한 번, 연속일수가 쌓이면 XP↑, 5/10/20일 보너스). 😊 행복은 평일을 거르면 줄고 놀아주면 오른다. 점심 투표 +3(뽑히면 +13)·맛집 등록 +5·🎁 선물 +2/+3·☕ 커피 +1. 🥚 알이 15 XP에서 부화하며 **어떤 동물(🐶🐱🦊🐙🦄 등 20종)이 나올지는 랜덤**, 이후 청소년(60) → 어른(150)이 되고, 어른은 돌봄 점수로 ✨우등/😈말썽 배지가 붙는다(종은 그대로). 죽지 않고 XP도 줄지 않는다. 밤 9시~아침 8시는 💤(출석만 가능). 카드의 ❓로 안내. **팀 공동 펫**(모두의 XP가 모임, 100/400/1000)과 **주간 MVP**(금요일 17:30 자동 게시) **🪙 코인·퀘스트**: 활동 XP의 절반쯤이 코인으로 쌓이고(XP는 안 줄어듦, 코인만 상점에서 소모), 매일 📋 퀘스트 3개(출석 + 가위바위보·뽑기·점심 투표(평일)·선물 중 날짜·사용자별 2개, `hashlib` 시드로 재시작해도 같음)를 다 하면 XP +5·코인 +10. 출석 이벤트(월 😴·금 🎉·20% 🍀 럭키)는 코인만 줌. **🛍️ 상점**: 아이템 6종(🌸15·🎀20·🧣25·🎩30·🕶️40·👑100), 최대 3개 착용, 카드 제목 앞에 표시. **🥊 대결**: 동료 펫과 3판 2선승(이기면 +4·져도 +1, 하루 3번·같은 상대 하루 1번, 상대에게 DM). **💞 베프**: 같은 곳에 투표해 뽑힌 쌍마다 횟수가 쌓이고 3번 이상이면 카드에 표시. **📖 도감**: 업적 8종(달성마다 코인 +10, 집계는 2026-12-09부터). 기존 펫은 첫 로드 때 XP의 절반을 시작 코인으로 받음. |
-| `/커피` · `/커피 @민수 @영희` | ☕ **커피 뽑기** — 창에서 워크스페이스 사람들을 골라(나는 기본 포함, 2명 이상) 돌리면 한 명이 뽑힘. 멘션을 바로 적으면 창 없이 돌림. **결과는 어디서 돌려도 커피 채널(`config.local.json`의 `coffee_channel`)에 올라감** — 봇을 그 채널에 `/invite @mc-ax`로 초대해야 하고, 아직 없으면 돌린 채널에, 그것도 안 되면 응답으로 올림. 커피를 쏜 사람의 펫은 **선행 보상 +8 XP**, **같은 멤버 조합으로 다시 돌리면 지난번에 쏜 사람은 면제**(다른 사람이 쏨, `data/coffee.json`) |
-| `/맛집 별점4` · `/맛집 별점순` | 카카오맵 별점 4.0 이상 · 별점 높은 순 정렬 |
-| `/맛집 도보 5분` | 걸어서 5분 안 (`5분`, `도보5분 이내`도 됨) |
-| `/맛집 500m` · `/맛집 1.2km` | 걸어가는 **길 거리** 기준(직선거리 아님) |
-| `/맛집 포장` | 포장 가능으로 표시된 곳만 |
-| `/맛집 한식` | 메뉴 종류: 한식·중식·일식·양식·분식·아시안·고기·구이·패스트푸드·카페·디저트·술집·기타 (`고기`, `카페` 같은 줄임말도 됨) |
-| `/맛집 1만원` | 1인 가격대 상한 (`1.5만원`, `2만원`) |
-| `/맛집 김치찌개` | 이름·추천 메뉴·분류·주소에서 찾기 |
-| `/맛집 도보 7분 포장 한식` | 조건 섞어 쓰기 (모두 만족) |
-| `/맛집 도움말` | 사용법 |
-| `/맛집추가` | 창을 열어 가게 이름을 치면 카카오맵에서 실시간 검색(회사 3km 안) → 메뉴 종류·추천 메뉴·가격대·영업시간·포장 입력 → 저장 |
-
-- 목록 맨 아래 `✏️ 수정 · 🗑️ 삭제` 메뉴 → 가게를 고르면 **수정**(기존 값이 채워진 창) / **삭제**(확인 창). 누구나 고칠 수 있고 `created_by`·`updated_by`가 남는다.
-- 응답은 나에게만 보인다. 목록 아래 **📢 채널에 공유**를 누르면 그 채널에 모두에게 보이게 올라간다.
-- 메뉴 종류를 비우면 카카오 분류로 정한다(`한식 > 육류,고기` → `고기·구이`). 종류로 거를 때는 카카오 분류도 함께 보므로 이런 곳은 `/맛집 한식`과 `/맛집 고기` 양쪽에 나온다.
-
-## 목록 모양
-
-가게당 2줄로 압축해서 한 화면에 7곳쯤 보인다. 도보 시간을 맨 앞에 굵게 두고, 걸어서 5분 이내 / 5~10분 / 10분 넘게로 묶는다.
-
-```
-🟢 걸어서 5분 이내
-🚶 2분 · 예시피자   ⭐ 4.0 (5)
-     🍝 양식 › 피자 · 💰 1~1.5만원 · 🥡 포장 · 📍 예시로 15
-     👍 마르게리타                       ← 추천 메뉴가 있을 때만
-```
-- 전화번호·영업시간은 목록에서 빼고 `/뽑기` 결과 카드(전체 정보)에서 보여 준다.
-- 수정·삭제는 목록 맨 아래 `✏️ 수정 · 🗑️ 삭제` 선택 메뉴 하나로 한다(지금 보이는 12곳 중에서 고름).
-
-## 카카오맵 일괄 등록 (`import_kakao.py`)
-
-회사 반경 500m 음식점(카카오 분류 FD6, 카페 제외) 중 **카카오맵 별점 2.5 이상·후기 3개 이상**인 곳을 한꺼번에 등록한다. 별점은 읽은 날 기준이라 시간이 지나면 카카오맵과 달라질 수 있다.
-별점은 카카오 로컬 API에 없어서 Chrome에서 카카오맵 장소 페이지를 하나씩 열어 머리 부분의 "별점·후기 N개"를 읽었다
-(카카오 내부 API 직접 호출은 쓰지 않음). 일괄 등록한 가게는 `created_by`가 `카카오맵 일괄 등록`, 포장 여부는 `모름`이고
-`rating`·`reviews`·`rating_at`(읽은 날짜)을 가진다.
+**2. 파이썬 환경**
 
 ```bash
-.venv/bin/python import_kakao.py candidates 500                 # 후보 → data/candidates.json
-.venv/bin/python merge_ratings.py 읽은결과.txt                     # 'ID:별점:후기수,...' → data/ratings.json
-.venv/bin/python import_kakao.py register data/ratings.json     # {"카카오ID": {"rating": 4.3, "reviews": 43}}
+python3 -m venv .venv
 ```
-이미 등록된 가게는 별점만 갱신하고 사람이 넣은 값(추천 메뉴·가격·포장 등)은 건드리지 않는다.
 
-## 계산 방식
+```bash
+.venv/bin/pip install slack_sdk==3.49.0
+```
 
-- 가게 이름·주소·좌표·전화·카카오맵 링크: 카카오 로컬 키워드 검색 (`x,y`=`config.local.json`의 회사 좌표, 반경 3km).
-- 도보 시간·거리: 저장할 때 OSRM 도보 경로(`routing.openstreetmap.de/routed-foot`)로 회사 → 가게를 계산한다.
-  경로 서버가 실패하면 직선거리 × 1.3, 분당 67m로 어림해 `≈`로 표시하고, 다음에 그 가게를 수정·저장할 때 다시 계산한다.
-
-## 구성
-
-| 부분 | 위치 |
-|---|---|
-| 봇 코드 | `mc_ax_bot.py` (slack_sdk Socket Mode, 공개 주소 필요 없음) |
-| 테스트 | `.venv/bin/python -m unittest test_mc_ax_bot -v` (네트워크 없이 조건 해석·필터·추가/수정/삭제·뽑기·목록 모양) |
-| 일괄 등록 도구 | `import_kakao.py`(후보 검색·등록), `merge_ratings.py`(읽은 별점 합치기) |
-| 데이터 | `data/places.json`(맛집), `data/pets.json`(펫), `data/team.json`(팀 펫), `data/coffee.json`(멤버 조합별 커피 면제자), `data/lunch.json`(오늘 투표·자동 채널) — 모두 원자적 저장 |
-| 펫 로직 | `pet.py` (Slack·맛집 데이터를 모르는 순수 로직) |
-| 로그 | `logs/mc-ax-bot.log` |
-| 상시 실행 | launchd `local.hermes.mc-ax-bot` (`~/Library/LaunchAgents/local.hermes.mc-ax-bot.plist`, 틀은 `local.hermes.mc-ax-bot.plist.example`), KeepAlive |
-| 파이썬 | `.venv` (homebrew python 3.15 + slack_sdk 3.49.0) |
-| Slack 앱 | "mc-ax" (봇 핸들도 `mc-ax`), 매니페스트 원본 `slack-manifest.json` — 슬래시 명령 16개(`/맛집` `/맛집추가` `/뽑기` `/점심` `/펫` `/커피` + 분류 10개; `/커피`만 멘션을 받으려고 `should_escape: true`) |
-
-퇴근알리미(`subway-commute-bot`)와는 앱·토큰·코드·프로세스가 모두 따로다.
-
-## 시크릿 (Bitwarden Secrets Manager, `agent-secret`)
+**3. 토큰** — Bitwarden Secrets Manager에 저장하면 봇이 `agent-secret`으로 읽는다.
 
 | 이름 | 내용 |
 |---|---|
-| `MATZIP_SLACK_APP_TOKEN` | 앱 수준 토큰 `xapp-…` (scope `connections:write`) — Socket Mode 연결 |
-| `MATZIP_SLACK_BOT_TOKEN` | 봇 토큰 `xoxb-…` (scope `commands`, `chat:write`) — `views.open` |
-| `KAKAO_REST_API_KEY` | 카카오 REST API 키 (카카오디벨로퍼스에서 카카오맵 사용 설정 ON) |
+| `MATZIP_SLACK_APP_TOKEN` | 앱 수준 토큰 `xapp-…` (scope `connections:write`) |
+| `MATZIP_SLACK_BOT_TOKEN` | 봇 토큰 `xoxb-…` (scope `commands`, `chat:write`, `files:write`) |
+| `KAKAO_REST_API_KEY` | 카카오 REST API 키 (카카오맵 사용 설정 ON) |
 
-바꿀 때는 터미널에서 `agent-secret save <이름>` 후 수신기를 재시작한다.
+**4. 상시 실행 (macOS launchd)** — `local.hermes.mc-ax-bot.plist.example`을 `local.hermes.mc-ax-bot.plist`로 복사하고 `/PATH/TO/mc-ax-bot`을 실제 경로로 바꾼 뒤:
+
+```bash
+cp local.hermes.mc-ax-bot.plist ~/Library/LaunchAgents/
+```
+
+```bash
+launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.hermes.mc-ax-bot.plist
+```
 
 ## 운영
 
-- **봇 이름**: 앱 이름과 봇 핸들 모두 `mc-ax`. Slack은 봇 핸들에 한글·대문자를 허용하지 않는다(매니페스트 저장이 막힘).
-- **자동 게시(점심 채널)**: 평일 09:00 🌅 출석체크(버튼, 출석자 명단 갱신) · 11:20 점심 투표 · 금요일 17:30 주간 MVP. 모두 `data/lunch.json`의 `channel`로 올라가고, 올리기에 실패하면 그날은 다시 시도하지 않는다.
-- **자동 점심 투표**: 올릴 채널은 `data/lunch.json`의 `channel`에 저장된다. 바꾸려면 새 채널에서 `/점심 여기`를 치고 봇을 초대한다. 올리기에 실패하면(초대 안 됨 등) 그날은 다시 시도하지 않고 로그에 남긴다. 공휴일은 따로 거르지 않는다(주말만).
-- **슬래시 명령의 답은 교체가 안 된다**: 첫 응답을 `replace_original`로 바꿀 수 없어서, 도는 화면이 필요한 `/커피`는 `chat.postMessage` + `chat.update`로 한 메시지를 고친다(채널에 봇이 없으면 결과만 올림). 버튼 응답은 교체가 된다.
-- 한 `actions` 블록의 `action_id`는 서로 달라야 하고, 링크가 있는 메시지는 `unfurl_links: false`로 보낸다(카카오맵 링크가 큰 미리보기로 펼쳐짐).
+재시작 (코드를 고친 뒤에도):
 
 ```bash
-launchctl kickstart -k gui/$(id -u)/local.hermes.mc-ax-bot   # 재시작
-launchctl list | grep mc-ax                                     # 실행 중인지 (PID)
-tail -f ~/.hermes/workspaces/mc-ax-bot/logs/mc-ax-bot.log     # 로그
+launchctl kickstart -k gui/$(id -u)/local.hermes.mc-ax-bot
 ```
 
-- 슬래시 명령을 새로 만들 때는 코드(`CATEGORY_COMMANDS` 등)와 Slack 앱 설정 → App Manifest(`slack-manifest.json`)를 함께 고치고 저장해야 한다.
-- Slack에서 `dispatch_failed`가 나면 수신기가 꺼진 것이다 → 재시작.
-- 가게 검색칸에 아무것도 안 뜨면 카카오 키나 카카오맵 사용 설정을 확인한다(로그에 `카카오 검색 실패`).
-- 처음 설치: `local.hermes.mc-ax-bot.plist.example`을 `local.hermes.mc-ax-bot.plist`로 복사해 `/PATH/TO/mc-ax-bot`을 실제 경로로 바꾼 뒤 `cp local.hermes.mc-ax-bot.plist ~/Library/LaunchAgents/ && launchctl bootstrap gui/$(id -u) ~/Library/LaunchAgents/local.hermes.mc-ax-bot.plist`
+실행 중인지 확인:
 
+```bash
+launchctl list | grep mc-ax
+```
 
-### 펫 카드 구성
-카드는 상태 4칸(배부름·행복·청결·코인) + 퀘스트 + 한마디 + 버튼 4개(간식·가위바위보·청소·출석)이고, 나머지(상점·대결·선물·도감·팀 펫·순위·안내)는 `🎒 더 보기` 드롭다운(`pet_menu`)에 모여 있다. 팀 펫·순위·상점·도감 화면에는 `🐣 내 펫 보기` 돌아가기 버튼이 붙는다.
+로그 보기:
 
-### 동물 그림 · 나이 단계
-알이 15 XP에서 깨지면 `ANIMALS` 20종 중 하나가 랜덤으로 정해진다. 이후 XP에 따라 알 → 1살(15) → 10살(60) → 20살(150, 청년) → 40살(350) → 60살(650) → 80살(1000) → 100살(1500, 백세 어르신)로 자라고, 카드에는 `🎂 35살`처럼 5살 단위 나이가 보인다. 어른 기준(✨우등/😈말썽 배지, '다 자랐어요' 업적)은 20살부터(`ADULT_STAGE`).
+```bash
+tail -f logs/mc-ax-bot.log
+```
 
-그림은 `assets/animals/<이름>_<나이>.png`(20종 × 7단계 = 140장, 256px 투명 PNG)이고, 카드 헤더 아래와 부화·성장 알림에 큰 이미지 블록으로 붙는다. 해당 나이 그림이 없으면 그보다 어린 단계 중 가장 가까운 그림, 없으면 이모지로 대신한다.
-- Slack 업로드: `python upload_animals.py` → 파일 id를 `data/animal_files.json`(`{"🦊": {"1": "F…", "10": "F…"}}`)에 저장. 이미 올린 항목은 건너뛰며, 그림을 바꿨다면 json에서 그 항목을 지우고 다시 실행한다. 봇 `files:write` 권한 필요.
-- 한 장 다시 만들기: `agent-secret run -- python gen_ages.py fox 40` (Pillow가 있는 파이썬, 3 크레딧)
-- 제작 방법: Meshy `nano-banana-2-lite`로 1살 그림을 기준으로 image-to-image 변환(프롬프트: 같은 캐릭터가 N살이 된 모습, 단색 마젠타 배경). Meshy 자체 배경 제거는 흰 배·테두리가 구멍 나서 다크 모드에서 깨지므로 쓰지 않고, `tools_cutout.py`(Pillow)로 모서리부터 flood fill 해 배경만 오린다. 1살 그림은 처음에 Meshy 배경 제거로 만들었고, 깨진 5종(곰·코알라·개구리·유니콘·용)만 새 방식으로 다시 만들었다.
+테스트 (네트워크 없이 돈다):
+
+```bash
+.venv/bin/python -m unittest discover -s tests -t .
+```
+
+| 증상 | 확인할 것 |
+|---|---|
+| Slack에 `dispatch_failed` | 봇이 꺼져 있다 → 재시작 |
+| 가게 검색칸에 아무것도 안 뜸 | 카카오 키·카카오맵 사용 설정 (로그에 `카카오 검색 실패`) |
+| 자동 글이 안 올라옴 | 그 채널에 `/invite @mc-ax` 했는지, `/점심 여기`로 채널을 정했는지 |
+
+## 저장소에 올리지 않는 것
+
+`config.local.json` · `data/`(맛집·펫·투표 데이터, Slack ID) · `logs/` · `.venv/` · 실제 plist — 모두 `.gitignore`에 있다.
