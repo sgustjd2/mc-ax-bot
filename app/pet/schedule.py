@@ -1,4 +1,4 @@
-"""펫 자동 게시: 평일 아침 출석체크, 금요일 주간 MVP."""
+"""펫 자동 게시: 평일 아침 출석체크, 금요일 주간 MVP, 매달 첫 평일 지난달 1등."""
 from __future__ import annotations
 
 from app import core
@@ -44,3 +44,21 @@ def checkin_tick(now: datetime) -> None:
         core.log("출석체크 올림")
     except Exception as exc:
         core.log(f"출석체크 올리기 실패: {exc}")
+
+
+def month_tick(now: datetime) -> None:
+    """달이 바뀌면 지난달 1등을 바로 기록하고, 평일 낮에 채널에 한 번 알린다."""
+    pet.settle_month(now.date())
+    if now.weekday() >= 5 or not CHECKIN_AT <= (now.hour, now.minute) < CHECKIN_UNTIL:
+        return
+    with polls._lunch_lock:
+        channel = polls.load_lunch().get("channel")
+    record = pet.claim_month_post(now.date()) if channel else None
+    if not record:
+        return
+    try:
+        core.slack_api("chat.postMessage", {"channel": channel, "text": "👑 지난달 펫 1등이 정해졌어요",
+                                       "blocks": pet.month_result_blocks(record), "unfurl_links": False})
+        core.log(f"{record['month']} 1등 올림")
+    except Exception as exc:
+        core.log(f"월간 1등 올리기 실패: {exc}")

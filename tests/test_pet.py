@@ -428,3 +428,45 @@ class PetTest(BotTestCase):
         self.assertEqual(pet.badge(pet.get("U1")), " ✨우등")
         self.assertIn("🎂 *20살*", json.dumps(pet.card_blocks("U1"), ensure_ascii=False))
         self.assertIn("(20살)으로 자랐어요", json.dumps(handlers.feed_note(res, "x"), ensure_ascii=False))
+
+
+class HallOfFameTest(BotTestCase):
+    @mock.patch.object(core, "slack_api", return_value={"ts": "1.1"})
+    def test_monthly_hall_of_fame(self, api):
+        def tick(*when):
+            pet_schedule.month_tick(datetime(*when, tzinfo=core.KST))
+
+        d = pet.date
+        polls.save_lunch({"channel": "C1"})
+        # 처음 실행한 달 전(11월)은 정산하지 않는다
+        pet.award("U1", "snack", d(2026, 11, 30), xp=9)
+        tick(2026, 12, 11, 10, 0)
+        self.assertEqual(pet.hall_wins(), [])
+        # 12월: U1·U2 동점, U3는 적게. 1월 XP는 12월에 안 섞인다
+        pet.award("U1", "snack", d(2026, 12, 14), xp=20)
+        pet.award("U2", "snack", d(2026, 12, 15), xp=20)
+        pet.award("U3", "snack", d(2026, 12, 15), xp=5)
+        tick(2026, 12, 31, 10, 0)
+        self.assertEqual(pet.hall_wins(), [])  # 달이 끝나기 전에는 기록하지 않는다
+        pet.award("U3", "snack", d(2027, 1, 1), xp=500)
+        self.assertEqual(dict(pet.monthly_ranking("2026-12")), {"U1": 20, "U2": 20, "U3": 5})
+        self.assertEqual(pet.monthly_ranking("2027-01"), [("U3", 500)])
+        self.assertFalse(api.called)
+        # 토요일에는 기록만 하고, 공지는 다음 평일 9시 이후에 한 번만
+        tick(2027, 1, 2, 10, 0)
+        self.assertEqual(sorted(pet.hall_wins()), [("U1", 1), ("U2", 1)])
+        tick(2027, 1, 4, 8, 0)
+        self.assertFalse(api.called)
+        tick(2027, 1, 4, 9, 1)
+        tick(2027, 1, 4, 9, 2)
+        self.assertEqual(api.call_count, 1)
+        posted = json.dumps(api.call_args.args[1], ensure_ascii=False)
+        for word in ("12월 펫 1등", "<@U1>", "<@U2>", "20 XP"):
+            self.assertIn(word, posted)
+        screen = json.dumps(pet.ranking_blocks(d(2027, 1, 4)), ensure_ascii=False)
+        for word in ("1월 순위", "500 XP", "명예의 전당", "1번"):
+            self.assertIn(word, screen)
+        # 다음 달에도 쌓인다
+        tick(2027, 2, 1, 10, 0)
+        self.assertEqual(dict(pet.hall_wins()), {"U1": 1, "U2": 1, "U3": 1})
+        self.assertEqual(pet.get("U3")["xp"], 505)  # 펫 XP는 초기화되지 않는다(12월 5 + 1월 500)
