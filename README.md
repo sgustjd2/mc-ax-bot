@@ -116,6 +116,8 @@ tail -f logs/mc-ax-bot.log
 | 가게 검색칸에 아무것도 안 뜸 | 카카오 키·카카오맵 사용 설정 (로그에 `카카오 검색 실패`) |
 | 자동 글이 안 올라옴 | 그 채널에 `/invite @mc-ax` 했는지, `/점심 여기`로 채널을 정했는지 |
 
+퇴근알리미 봇과는 Slack 앱·토큰·코드·프로세스가 모두 따로다.
+
 ## 저장소에 올리지 않는 것
 
 `config.local.json` · `data/`(맛집·펫·투표 데이터, Slack ID) · `logs/` · `.venv/` · 실제 plist — 모두 `.gitignore`에 있다.
