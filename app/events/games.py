@@ -15,7 +15,19 @@ STATE_PATH = core.ROOT / "data" / "events.json"
 _lock = threading.RLock()
 DURATION = 3  # 분
 MAX_PER_DAY = 3  # 채널별
-TITLES = {"quiz": "🧩 펫 퀴즈", "minority": "🗳️ 소수결 게임"}
+TITLES = {"quiz": "🧩 펫 퀴즈", "minority": "🗳️ 소수결 게임", "balance": "⚖️ 밸런스 게임"}
+BALANCE_TOPICS = [
+    ("평생 하나만 포기해야 한다면?", ["아이스 아메리카노 금지", "점심시간 20분으로 축소"]),
+    ("둘 중 하나를 고른다면?", ["월급 1.5배인데 매일 2시간 야근", "월급 그대로 주 4일제"]),
+    ("출퇴근 조건을 고른다면?", ["10분 거리 지옥철", "1시간 10분 앉아서 가는 버스"]),
+    ("평생 한 가지 메뉴만 점심으로 먹는다면?", ["매일 제육볶음", "매일 돈까스"]),
+    ("회사 복지를 하나 고른다면?", ["무제한 간식·커피바", "매주 금요일 오후 3시 퇴근"]),
+    ("휴가 스타일을 고른다면?", ["무제한 휴가 (슬랙 알림 필수)", "연 15일 완전 연락 두절"]),
+    ("평생 계절을 고정한다면?", ["겨울에 에어컨 틀기", "여름에 히터 틀기"]),
+    ("근무 시간을 고른다면?", ["매일 30분 일찍 출근·일찍 퇴근", "매일 30분 늦게 출근·늦게 퇴근"]),
+    ("팀 회식 메뉴 하나만 고른다면?", ["삼겹살 + 냉면", "방어회 + 매운탕"]),
+    ("회의 스타일을 고른다면?", ["말없이 15분 문서 리뷰", "화기애애 1시간 수다 회의"]),
+]
 QUIZZES = [
     ("초성 ㅂㄴㄴ · 노랗고 길쭉한 과일은?", ["바나나", "복숭아", "파인애플", "블루베리"]),
     ("초성 ㅇㅇㅅㅋㄹ · 더운 날 찾게 되는 차가운 간식은?", ["아이스크림", "요구르트", "초콜릿", "마카롱"]),
@@ -49,19 +61,26 @@ def menu_blocks() -> list[dict[str, Any]]:
     return [
         {"type": "header", "text": {"type": "plain_text", "text": "🎲 함께 놀고 펫 키우기"}},
         {"type": "section", "text": {"type": "mrkdwn", "text":
-            "*🧩 퀴즈* · 3분 안에 정답을 골라요.\n*🗳️ 소수결* · 더 적은 사람이 고른 쪽이 이겨요.\n\n"
-            "참여 *+1 XP* · 정답 또는 승리 시 *총 +3 XP*\n이벤트로 받는 XP는 하루 최대 *6 XP*예요."}},
+            "*🧩 퀴즈* · 3분 안에 정답을 골라요.\n"
+            "*🗳️ 소수결* · 더 적은 사람이 고른 쪽이 이겨요.\n"
+            "*⚖️ 밸런스 게임* · 둘 중 하나를 고르고 팀 취향을 비교해요 (참여 전원 *+2 XP*).\n"
+            "*⚡ 선착순 럭키 드롭* · 먼저 누른 3명에게 보너스 코인!\n\n"
+            "퀴즈·소수결은 참여 *+1 XP* · 정답 또는 승리 시 *총 +3 XP* (하루 최대 *6 XP*예요)."}},
         {"type": "context", "elements": [{"type": "mrkdwn", "text":
             "이 채널에 게임을 올려요. 채널당 하루 3회 · 한 번 제출한 답은 바꿀 수 없어요."}]},
         {"type": "actions", "elements": [
-            {"type": "button", "action_id": f"evt_start_{kind}", "text": {"type": "plain_text", "text": title}}
-            for kind, title in TITLES.items()]},
+            *[{"type": "button", "action_id": f"evt_start_{kind}", "text": {"type": "plain_text", "text": title}}
+              for kind, title in TITLES.items()],
+            {"type": "button", "action_id": "evt_start_drop", "text": {"type": "plain_text", "text": "⚡ 럭키 드롭"}}]},
         {"type": "actions", "elements": [{"type": "button", "action_id": "pet_card",
             "text": {"type": "plain_text", "text": "🐣 내 펫 보기"}}]},
     ]
 
 
 def question(kind: str) -> tuple[str, list[str], int | None]:
+    if kind == "balance":
+        title, choices = random.choice(BALANCE_TOPICS)
+        return title, list(choices), None
     if kind == "minority":
         title, choices = random.choice(TOPICS)
         return title, list(choices), None
@@ -87,12 +106,30 @@ def blocks(game: dict[str, Any]) -> list[dict[str, Any]]:
     if closed:
         votes = list(game['votes'].values())
         counts = [votes.count(i) for i in range(len(game['choices']))]
-        outcome = (f"정답 · *{game['choices'][game['answer']]}*" if game['kind'] == 'quiz' else
-                   "동점이에요. 모두 참여 보상을 받아요." if len(set(counts)) == 1 else
-                   "한쪽에만 표가 모였어요. 모두 참여 보상을 받아요." if 0 in counts else
-                   f"소수파 승리 · *{game['choices'][counts.index(min(counts))]}*")
-        rows.append({"type": "section", "text": {"type": "mrkdwn", "text": outcome + "\n\n" + "\n".join(
-            f"• {label} · {counts[i]}명" for i, label in enumerate(game['choices']))}})
+        if game['kind'] == 'balance':
+            total = sum(counts)
+            if total == 0:
+                outcome = "참여자가 없어서 승부가 나지 않았어요."
+            elif counts[0] == counts[1]:
+                outcome = "⚖️ *50 : 50 팽팽한 접전!* 우리 팀 취향이 정확히 반반이에요!"
+            else:
+                win_i = counts.index(max(counts))
+                pct = round(counts[win_i] * 100 / total)
+                outcome = f"⚖️ 우리 팀의 선택 · *{game['choices'][win_i]}* ({pct}%)"
+            bar_lines = []
+            for i, label in enumerate(game['choices']):
+                pct = round(counts[i] * 100 / total) if total else 0
+                filled = round(pct / 10)
+                bar = ("🟩" if i == 0 else "🟦") * filled + "⬜" * (10 - filled)
+                bar_lines.append(f"• {label}\n   {bar}  *{pct}%* ({counts[i]}명)")
+            rows.append({"type": "section", "text": {"type": "mrkdwn", "text": outcome + "\n\n" + "\n".join(bar_lines)}})
+        else:
+            outcome = (f"정답 · *{game['choices'][game['answer']]}*" if game['kind'] == 'quiz' else
+                       "동점이에요. 모두 참여 보상을 받아요." if len(set(counts)) == 1 else
+                       "한쪽에만 표가 모였어요. 모두 참여 보상을 받아요." if 0 in counts else
+                       f"소수파 승리 · *{game['choices'][counts.index(min(counts))]}*")
+            rows.append({"type": "section", "text": {"type": "mrkdwn", "text": outcome + "\n\n" + "\n".join(
+                f"• {label} · {counts[i]}명" for i, label in enumerate(game['choices']))}})
         rewards = game.get('rewarded', {})
         lines = [f"• <@{uid}> · *+{xp} XP*" + (" (오늘 이벤트 보상 한도)" if xp == 0 else "") for uid, xp in rewards.items()]
         for start in range(0, len(lines), 20):
@@ -104,10 +141,13 @@ def blocks(game: dict[str, Any]) -> list[dict[str, Any]]:
     else:
         end = datetime.fromisoformat(game['close_at'])
         rows.append({"type": "section", "text": {"type": "mrkdwn", "text":
-            f"*{end:%H:%M} 마감*\n참여 +1 XP · 정답 또는 승리 시 총 +3 XP (하루 최대 6 XP)"}})
+            f"*{end:%H:%M} 마감*\n" + ("참여 전원 +2 XP (하루 최대 6 XP)" if game['kind'] == 'balance'
+                                      else "참여 +1 XP · 정답 또는 승리 시 총 +3 XP (하루 최대 6 XP)")}})
         rows.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
             "답과 득표수는 마감 후 공개해요. 한 사람당 한 번 선택할 수 있어요.\n"
-            + ("동점이거나 한쪽만 선택하면 모두 참여 보상을 받아요." if game['kind'] == 'minority' else "계산해서 정답 버튼을 눌러 주세요.")}]})
+            + ("마감 후 우리 팀 취향 비율을 공개해요!" if game['kind'] == 'balance'
+               else "동점이거나 한쪽만 선택하면 모두 참여 보상을 받아요." if game['kind'] == 'minority'
+               else "계산해서 정답 버튼을 눌러 주세요.")}]})
         rows.append({"type": "actions", "elements": [
             {"type": "button", "action_id": f"evt_vote_{i}", "text": {"type": "plain_text", "text": label},
              "value": json.dumps({"id": game['id'], "choice": i})} for i, label in enumerate(game['choices'])]})
@@ -169,9 +209,13 @@ def tick(now: datetime) -> None:
             for uid, choice in game['votes'].items():
                 if uid in game['rewarded']:
                     continue
-                won = choice == game['answer'] if game['kind'] == 'quiz' else (
-                    min(counts) > 0 and counts[0] != counts[1] and counts[choice] == min(counts))
-                reward = pet.award(uid, 'event', date.fromisoformat(game['day']), xp=3 if won else 1, event_id=game['id'])
+                if game['kind'] == 'balance':
+                    gain_xp = 2
+                else:
+                    won = choice == game['answer'] if game['kind'] == 'quiz' else (
+                        min(counts) > 0 and counts[0] != counts[1] and counts[choice] == min(counts))
+                    gain_xp = 3 if won else 1
+                reward = pet.award(uid, 'event', date.fromisoformat(game['day']), xp=gain_xp, event_id=game['id'])
                 game['rewarded'][uid] = reward.get('previous_gained', reward['gained'])
                 save(state)
             try:

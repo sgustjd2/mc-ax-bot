@@ -71,7 +71,7 @@ class PetTest(BotTestCase):
         self.assertEqual(ids, ["pet_treat", "pet_rps", "pet_clean", "pet_pat", "pet_menu"])
         menu = blocks[-1]["elements"][0]
         self.assertEqual([o["value"] for o in menu["options"]],
-                         ["pet_events", "pet_shop", "pet_battle", "pet_gift", "pet_dex", "pet_team", "pet_rank", "pet_help"])
+                         ["pet_fish", "pet_events", "pet_shop", "pet_battle", "pet_gift", "pet_dex", "pet_bday", "pet_team", "pet_rank", "pet_help"])
         self.assertTrue(pet.team_blocks(wed) and pet.ranking_blocks(wed))
 
     @mock.patch.object(core, "respond")

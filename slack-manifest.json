@@ -46,9 +46,15 @@
       },
       {
         "command": "/커피",
-        "description": "커피 쏠 사람 뽑기 (mc-ax)",
+        "description": "커피 쏠 사람 뽑기 · 단체 주문 취합 (mc-ax)",
         "should_escape": true,
-        "usage_hint": "@민수 @영희 … (비우면 선택 창)"
+        "usage_hint": "@민수 @영희 … | 주문 [제목]"
+      },
+      {
+        "command": "/생일",
+        "description": "내 생일 등록 · 팀 생일 안내 (mc-ax)",
+        "should_escape": false,
+        "usage_hint": "비우면 내 생일 등록 | 안내"
       },
       {
         "command": "/한식",
@@ -122,6 +128,12 @@
     }
   },
   "settings": {
+    "event_subscriptions": {
+      "bot_events": [
+        "team_join",
+        "member_joined_channel"
+      ]
+    },
     "interactivity": {
       "is_enabled": true
     },

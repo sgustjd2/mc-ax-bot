@@ -5,6 +5,8 @@ import json
 from typing import Any
 
 from app import core
+from app.birthday import tracker as birthday
+from app.events import drop
 from app.events import games
 from app.pet import logic as pet
 
@@ -21,8 +23,17 @@ def on_pet_command(payload: dict[str, Any], arg: str, url: str) -> None:
         pet.rename(uid, name)
     if arg in {"이벤트", "게임"}:
         core.respond(url, "함께 놀고 펫 키우기", games.menu_blocks())
-    elif arg in {"퀴즈", "소수결"}:
-        core.respond(url, games.start(payload.get("channel_id", ""), "quiz" if arg == "퀴즈" else "minority"))
+    elif arg in {"퀴즈", "소수결", "밸런스", "밸런스게임"}:
+        kind = "quiz" if arg == "퀴즈" else "minority" if arg == "소수결" else "balance"
+        core.respond(url, games.start(payload.get("channel_id", ""), kind))
+    elif arg in {"드롭", "럭키드롭"}:
+        core.respond(url, drop.start_drop(payload.get("channel_id", "")))
+    elif arg in {"낚시", "탐험"}:
+        core.respond(url, "펫 탐험 · 낚시", pet.fish_blocks(uid))
+    elif arg == "생일":
+        core.open_view(payload["trigger_id"], birthday.birthday_modal(uid, url))
+    elif arg == "생일안내":
+        core.respond(url, birthday.post_announce(payload.get("channel_id", "")))
     elif arg == "순위":
         core.respond(url, "펫 순위", pet.ranking_blocks())
     elif arg == "팀":
@@ -83,6 +94,10 @@ def pet_care(aid: str, user: str, url: str) -> None:
         core.respond(url, "펫 상점", pet.shop_blocks(user), replace=True)
     elif aid == "pet_dex":
         core.respond(url, "펫 도감", pet.dex_blocks(user), replace=True)
+    elif aid == "pet_fish":
+        core.respond(url, "펫 탐험 · 낚시", pet.fish_blocks(user), replace=True)
+    elif aid == "pet_fish_dex":
+        core.respond(url, "낚시 도감", pet.fish_dex_blocks(user), replace=True)
     elif aid.startswith("shop_buy_") and aid[9:] in pet.SHOP:
         item = aid[9:]
         result = pet.buy(user, item)
@@ -102,6 +117,15 @@ def pet_care(aid: str, user: str, url: str) -> None:
         pet_reply(url, user, f"💤 {name}은(는) 쿨쿨 자는 중이에요. 아침 8시에 깨워 주세요")
     elif aid == "pet_rps":
         core.respond(url, "가위바위보", pet.rps_blocks(), replace=True)
+    elif aid == "pet_fish_cast":
+        out = pet.fish(user)
+        if not out["ok"]:
+            core.respond(url, "펫 탐험 · 낚시", pet.fish_blocks(user, "🎣 오늘 낚시 3번을 다 했어요. 내일 또 떠나요!"), replace=True)
+            return
+        it = out["item"]
+        new_tag = "  ✨ *NEW 도감 등록!*" if out["is_new"] else ""
+        note = f"🎣 *{it['icon']} {it['name']}* ({it['tier']}) 을(를) 낚았어요!{new_tag}\n🪙 *+{it['coins']}코인*  ·  도감 *{out['kinds']} / {out['total_kinds']}종*"
+        core.respond(url, "펫 탐험 · 낚시", pet.fish_blocks(user, note) + feed_note(out["res"], "탐험·낚시"), replace=True)
     elif aid.startswith("rps_"):
         out = pet.rps(user, int(aid[4:]))
         if not out["ok"]:

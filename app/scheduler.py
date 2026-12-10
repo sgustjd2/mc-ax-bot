@@ -6,18 +6,25 @@ import traceback
 from datetime import datetime
 
 from app import core
+from app.birthday import tracker as birthday
+from app.events import drop
 from app.events import games
 from app.lunch import polls
 from app.pet import schedule as pet_schedule
+from app.wellness import nudge as wellness
 
 
 def lunch_loop() -> None:
     while True:
         try:
-            polls.lunch_tick(datetime.now(core.KST))
-            pet_schedule.mvp_tick(datetime.now(core.KST))
-            pet_schedule.checkin_tick(datetime.now(core.KST))
-            games.tick(datetime.now(core.KST))
+            now = datetime.now(core.KST)
+            polls.lunch_tick(now)
+            pet_schedule.mvp_tick(now)
+            pet_schedule.checkin_tick(now)
+            birthday.birthday_tick(now)
+            wellness.tick(now)
+            drop.tick(now)
+            games.tick(now)
         except Exception:
             core.log(traceback.format_exc())
         time.sleep(30)

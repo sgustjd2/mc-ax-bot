@@ -11,8 +11,11 @@ from typing import Any
 
 from app import core
 from app import scheduler
-from app.events import games
+from app.birthday import tracker as birthday
+from app.coffee import orders
 from app.coffee import roulette
+from app.events import drop
+from app.events import games
 from app.lunch import polls
 from app.pet import handlers
 from app.pet import logic as pet
@@ -21,17 +24,22 @@ from app.places import forms
 from app.places import picker
 from app.places import store
 from app.places import views
+from app.wellness import nudge as wellness
 
 HELP_SECTIONS = [
     ("🍽️ 점심 · 커피", "`/점심` · 지금 점심 투표 열기\n"
      "`/커피` · 같이 마실 사람을 고르고 커피 뽑기\n"
+     "`/커피 주문 [제목]` · 커피·간식 단체 주문 취합판 열기\n"
      "점심 자동 투표는 평일 *11:00 시작 · 11:20 마감*이에요."),
-    ("🎲 채널 이벤트", "`/펫 이벤트` · 퀴즈와 소수결 게임 시작\n"
-     "3분 안에 참여하면 펫 XP를 받아요. 이벤트 XP는 하루 최대 6이에요."),
-    ("🐣 펫 키우기", "`/펫` · 내 펫 보기와 돌보기\n"
-     "`/펫 이름 몽실` · 이름 짓기\n"
-     "`/펫 순위` · 순위 보기  /  `/펫 팀` · 공동 펫 보기\n"
-     "출석·점심·놀이로 XP를 모아요. 상점·대결·선물은 카드의 *더 보기*에서 열어요."),
+    ("🎲 채널 이벤트 · 넛지", "`/펫 이벤트` · 퀴즈·소수결·밸런스 게임·선착순 럭키 드롭\n"
+     "`/펫 밸런스` · 오늘의 밸런스 게임  /  `/펫 드롭` · 선착순 보물상자\n"
+     "평일 랜덤 시각 *선착순 럭키 드롭*과 *오후 3시 스트레칭·물 넛지*가 자동으로 올라와요."),
+    ("🐣 펫 키우기 · 낚시", "`/펫` · 내 펫 보기와 돌보기  /  `/펫 낚시` · 탐험·낚시 & 도감\n"
+     "`/펫 이름 몽실` · 이름 짓기  /  `/펫 순위` · `/펫 팀`\n"
+     "상점·대결·선물·낚시·생일 등록은 카드의 *더 보기*에서도 열 수 있어요."),
+    ("🎂 팀 생일", "`/생일` 또는 `/펫 생일` · 내 생일(월·일) 등록·수정\n"
+     "`/펫 생일안내` · 채널에 팀원 생일 등록 안내판 올리기\n"
+     "생일 당일 오전 9:05에 자동으로 축하 카드가 올라가요."),
     ("🍜 맛집 찾기", "`/맛집` · 가까운 맛집 목록\n"
      "`/뽑기` · 맛집 한 곳 추천받기\n"
      "`/맛집추가` · 새 맛집 등록\n"
@@ -72,7 +80,16 @@ def on_command(payload: dict[str, Any]) -> None:
             polls.on_lunch_command(payload, arg, url)
         elif command == "/펫":
             handlers.on_pet_command(payload, arg, url)
-        elif command == "/커피":  # /커피 @민수 @영희 → 바로 뽑기, 사람이 모자라면 선택 창
+        elif command == "/생일":
+            if arg == "안내":
+                core.respond(url, birthday.post_announce(payload.get("channel_id", "")))
+            else:
+                core.open_view(payload["trigger_id"], birthday.birthday_modal(payload.get("user_id", ""), url))
+        elif command == "/커피":  # /커피 주문 [제목] 또는 /커피 @민수 @영희 → 바로 뽑기
+            if arg == "주문" or arg.startswith("주문 "):
+                _, msg = orders.open_order(payload.get("channel_id", ""), payload.get("user_id", ""), arg[2:].strip())
+                core.respond(url, msg)
+                return
             users = list(dict.fromkeys(roulette.MENTION.findall(arg)))
             if len(users) >= 2:
                 roulette.after_coffee(users, url, payload.get("user_id", ""), payload.get("channel_id", ""))
@@ -107,12 +124,41 @@ def on_action(payload: dict[str, Any]) -> None:
     try:
         if aid == "pet_events":
             core.respond(url, "함께 놀고 펫 키우기", games.menu_blocks(), replace=True)
+        elif aid == "evt_start_drop":
+            core.respond(url, drop.start_drop((payload.get("channel") or {}).get("id", "")))
         elif aid.startswith("evt_start_"):
             core.respond(url, games.start((payload.get("channel") or {}).get("id", ""), aid.removeprefix("evt_start_")))
         elif aid.startswith("evt_vote_"):
             selected = json.loads(action.get("value") or "{}")
             core.respond(url, games.vote((payload.get("channel") or {}).get("id", ""),
                          selected.get("id", ""), user, selected.get("choice")))
+        elif aid == "drop_claim":
+            core.respond(url, drop.claim(action.get("value", ""), user))
+        elif aid == "coffee_order_open":
+            info = json.loads(action.get("value") or "{}")
+            _, msg = orders.open_order((payload.get("channel") or {}).get("id", ""), info.get("host") or user, info.get("title", ""))
+            core.respond(url, msg)
+        elif aid == "coffee_order_add":
+            oid = action.get("value", "")
+            order = orders.get_order(oid)
+            if not order or order.get("closed"):
+                core.respond(url, "이미 마감됐거나 찾을 수 없는 주문판이에요.")
+            else:
+                core.open_view(payload["trigger_id"], orders.order_modal(oid, order.get("items", {}).get(user), url))
+        elif aid == "coffee_order_cancel":
+            core.respond(url, orders.cancel_order(action.get("value", ""), user))
+        elif aid == "coffee_order_close":
+            core.respond(url, orders.close_order(action.get("value", ""), user))
+        elif aid in {"pet_bday", "bday_open_modal"}:
+            core.open_view(payload["trigger_id"], birthday.birthday_modal(user, url))
+            if menu:
+                core.respond(url, "내 펫", pet.card_blocks(user), replace=True)
+        elif aid == "bday_wish":
+            info = json.loads(action.get("value") or "{}")
+            core.respond(url, birthday.wish(info.get("uid", ""), info.get("day", ""), user))
+        elif aid in {"wellness_stretch", "wellness_water"}:
+            kind = "stretch" if aid == "wellness_stretch" else "water"
+            core.respond(url, wellness.check(action.get("value", ""), kind, user))
         elif aid == "add":
             core.open_view(payload["trigger_id"], forms.place_view(None, {"url": url}))
         elif aid == "share":
@@ -134,7 +180,8 @@ def on_action(payload: dict[str, Any]) -> None:
             else:
                 title, blocks = polls.lunch_blocks(poll)
                 core.respond(url, title, blocks, public=True, replace=True)
-        elif aid in {"pet_pat", "pet_treat", "pet_clean", "pet_rps", "pet_card", "pet_help", "pet_shop", "pet_dex"} \
+        elif aid in {"pet_pat", "pet_treat", "pet_clean", "pet_rps", "pet_card", "pet_help", "pet_shop", "pet_dex",
+                     "pet_fish", "pet_fish_cast", "pet_fish_dex"} \
                 or aid.startswith(("rps_", "shop_buy_", "shop_wear_")):
             handlers.pet_care(aid, user, url)
         elif aid == "daily_checkin":
@@ -202,6 +249,20 @@ def handle_interactive(payload: dict[str, Any]) -> tuple[dict[str, Any] | None, 
             if len(users) < 2:
                 return {"response_action": "errors", "errors": {"who": "2명 이상 골라 주세요"}}, None
             return None, (roulette.after_coffee, (users, meta.get("url", ""), user, meta.get("channel", "")))
+        if view.get("callback_id") == "matzip_coffee_order":
+            vals = view["state"]["values"]
+            menu = (vals["menu"]["v"].get("value") or "").strip()
+            option = (vals["option"]["v"].get("value") or "").strip()
+            if not menu:
+                return {"response_action": "errors", "errors": {"menu": "메뉴를 적어 주세요"}}, None
+            return None, (_after_coffee_order, (meta.get("id", ""), user, menu, option, meta.get("url", "")))
+        if view.get("callback_id") == "matzip_birthday":
+            vals = view["state"]["values"]
+            month = int((vals["month"]["v"].get("selected_option") or {}).get("value") or 0)
+            day_num = int((vals["day"]["v"].get("selected_option") or {}).get("value") or 0)
+            if err := birthday.validate_date(month, day_num):
+                return {"response_action": "errors", "errors": {"day": err}}, None
+            return None, (_after_birthday, (user, month, day_num, meta.get("url", "")))
         if view.get("callback_id") == "matzip_gift":
             vals = view["state"]["values"]
             to = vals["to"]["v"].get("selected_user") or ""
@@ -223,6 +284,36 @@ def handle_interactive(payload: dict[str, Any]) -> tuple[dict[str, Any] | None, 
     return None, None
 
 
+def _after_coffee_order(order_id: str, user: str, menu: str, option: str, url: str) -> None:
+    msg = orders.submit_order(order_id, user, menu, option)
+    core.respond(url, msg)
+
+
+def _after_birthday(user: str, month: int, day_num: int, url: str) -> None:
+    _, msg = birthday.set_birthday(user, month, day_num)
+    if url:
+        core.respond(url, msg)
+    else:
+        try:
+            core.slack_api("chat.postMessage", {"channel": user, "text": msg})
+        except Exception as exc:
+            core.log(f"생일 저장 안내 DM 실패({user}): {exc}")
+
+
+def on_event(payload: dict[str, Any]) -> None:
+    """Slack Events API 처리: 신규 입사자/채널 입장자에게 생일 필수 입력 안내."""
+    ev = payload.get("event") or {}
+    etype = ev.get("type")
+    if etype == "team_join":
+        u = ev.get("user") or {}
+        if isinstance(u, dict) and not u.get("is_bot") and not u.get("deleted"):
+            birthday.prompt_new_user(u.get("id", ""))
+    elif etype == "member_joined_channel":
+        uid = ev.get("user", "")
+        if uid:
+            birthday.prompt_new_user(uid, ev.get("channel", ""))
+
+
 def on_request(client: Any, req: Any) -> None:
     from slack_sdk.socket_mode.response import SocketModeResponse
     payload, job = req.payload or {}, None
@@ -231,6 +322,8 @@ def on_request(client: Any, req: Any) -> None:
             body, job = None, (on_command, (payload,))
         elif req.type == "interactive":
             body, job = handle_interactive(payload)
+        elif req.type == "events_api":
+            body, job = None, (on_event, (payload,))
         else:
             body = None
     except Exception:

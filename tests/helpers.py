@@ -5,9 +5,14 @@ from pathlib import Path
 from unittest import mock
 
 from app import core
+from app.birthday import tracker as birthday
+from app.coffee import orders
+from app.events import drop
+from app.events import games
 from app.lunch import polls
 from app.pet import logic as pet
 from app.places import store
+from app.wellness import nudge as wellness
 
 DOC = {"id": "123", "place_name": "예시식당", "category_name": "음식점 > 한식 > 육류,고기 > 삼겹살",
        "address_name": f"서울 {core.CONFIG['district']} 예시동 1", "road_address_name": f"서울 {core.CONFIG['district']} 예시로 1",
@@ -30,6 +35,11 @@ class BotTestCase(unittest.TestCase):
         self.patches = [mock.patch.object(store, "DATA_PATH", tmp / "places.json"),
                         mock.patch.object(polls, "LUNCH_PATH", tmp / "lunch.json"),
                         mock.patch.object(pet, "PET_PATH", tmp / "pets.json"),
+                        mock.patch.object(orders, "ORDER_PATH", tmp / "coffee_orders.json"),
+                        mock.patch.object(birthday, "BDAY_PATH", tmp / "birthdays.json"),
+                        mock.patch.object(wellness, "WELLNESS_PATH", tmp / "wellness.json"),
+                        mock.patch.object(drop, "DROP_PATH", tmp / "lucky_drop.json"),
+                        mock.patch.object(games, "STATE_PATH", tmp / "events.json"),
                         mock.patch.object(pet, "quests", lambda uid, day: ["checkin", "_a", "_b"]),  # 퀘스트 보너스가 XP 계산에 안 섞이게
                         mock.patch.object(core, "log")]
         for pt in self.patches:
