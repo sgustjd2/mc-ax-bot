@@ -1,31 +1,45 @@
-"""📢 패치노트·도움말 전용 채널 등록, 도움말 갱신, 패치노트 게시."""
+"""📢 패치노트·도움말 전용 채널 등록, Markdown 패치노트 파싱 및 자동 갱신."""
 from __future__ import annotations
 
 import json
+import re
 import threading
 from typing import Any
 
 from app import core
 
 NOTICE_PATH = core.ROOT / "data" / "notice.json"
+PATCH_MD_PATH = core.ROOT / "PATCH_NOTES.md"
 _lock = threading.RLock()
 
-PATCH_NOTES: list[dict[str, Any]] = [
-    {
-        "version": "v1.4.0",
-        "date": "2026-12-10",
-        "title": "사내 재미·유용 기능 6종 업데이트",
-        "items": [
-            "☕ *커피·간식 단체 주문 취합* — `/커피` 당첨 카드의 `단체 주문 받기` 버튼 또는 `/커피 주문 [제목]`으로 메뉴·옵션을 자동 합산해요.",
-            "🎣 *펫 탐험 · 낚시 & 도감* — `/펫 낚시`로 하루 3회 낚시! 4등급 16종 도감 수집과 `낚시왕` 업적이 추가됐어요.",
-            "🎂 *생일 자동 축하 & 신규 안내* — `/펫 생일`(`/생일`)로 월·일을 등록하면 당일 09:05 자동 축하 카드가 올라가요. `/펫 생일안내`로 등록판을 올릴 수 있어요.",
-            "🏃 *오후 3시 스트레칭·물 넛지* — 평일 15:00마다 건강 리마인더가 올라오고 완료 버튼을 누르면 펫 행복도와 XP를 받아요.",
-            "⚖️ *밸런스 게임 & ⚡ 선착순 럭키 드롭* — `/펫 밸런스`로 팀 취향을 비교하고, 평일 랜덤 시각에 떨어지는 보물상자를 선착순 3명이 주울 수 있어요(`/펫 드롭`).",
-            "🐣 *펫 중복 없는 부화 & 이미지 개선* — 알이 깨질 때 다른 팀원과 안 겹치는 동물이 우선 배정되고, 나이별 캐릭터 그림이 깨지지 않게 고쳤어요.",
-            "📢 *패치노트·도움말 전용 채널* — 안내 채널에서 `/펫 공지여기`를 입력하면 도움말과 패치노트가 자동으로 올라가요.",
-        ],
-    },
-]
+_HEADER_RE = re.compile(r"^#\s+(v[\d.]+)\s+\((\d{4}-\d{2}-\d{2})\)\s*[—-]\s*(.+)$")
+_BOLD_RE = re.compile(r"\*\*(.+?)\*\*")
+
+
+def _md_to_mrkdwn(text: str) -> str:
+    """표준 Markdown 굵게(**text**)를 Slack mrkdwn(*text*)으로 바꾼다."""
+    return _BOLD_RE.sub(r"*\1*", text)
+
+
+def parse_patch_notes(md_text: str) -> list[dict[str, Any]]:
+    """PATCH_NOTES.md를 버전별 섹션 목록으로 파싱한다."""
+    notes: list[dict[str, Any]] = []
+    cur_note: dict[str, Any] | None = None
+    cur_sec: dict[str, Any] | None = None
+    for raw in md_text.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        if m := _HEADER_RE.match(line):
+            cur_note = {"version": m.group(1), "date": m.group(2), "title": m.group(3).strip(), "sections": []}
+            notes.append(cur_note)
+            cur_sec = None
+        elif line.startswith("## ") and cur_note is not None:
+            cur_sec = {"heading": line[3:].strip(), "bullets": []}
+            cur_note["sections"].append(cur_sec)
+        elif line.startswith("- ") and cur_sec is not None:
+            cur_sec["bullets"].append(_md_to_mrkdwn(line[2:].strip()))
+    return notes
 
 
 def load() -> dict[str, Any]:
@@ -40,17 +54,29 @@ def save(data: dict[str, Any]) -> None:
 
 
 def latest_note() -> dict[str, Any]:
-    return PATCH_NOTES[0]
+    notes = parse_patch_notes(PATCH_MD_PATH.read_text(encoding="utf-8")) if PATCH_MD_PATH.exists() else []
+    if not notes:
+        return {"version": "v1.0.0", "date": "", "title": "업데이트 안내", "sections": []}
+    return notes[0]
 
 
 def patch_note_blocks(note: dict[str, Any] | None = None) -> list[dict[str, Any]]:
+    """Slack에서 읽기 편하도록 섹션별 구분선과 충분한 줄바꿈을 넣어 렌더링한다."""
     note = note or latest_note()
-    body = "\n".join(f"• {line}" for line in note["items"])
-    return [
+    blocks: list[dict[str, Any]] = [
         {"type": "header", "text": {"type": "plain_text", "text": f"🚀 mc-ax 패치노트 · {note['version']}", "emoji": True}},
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"*{note['title']}*\n\n{body}"}},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"📅 {note['date']}  ·  전체 명령어는 `/맛집 도움말` 또는 이 채널의 도움말 카드를 참고하세요."}]},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"📅 *{note['date']}*   ·   {note['title']}"}]},
+        {"type": "divider"},
     ]
+    for idx, sec in enumerate(note.get("sections", [])):
+        bullets = "\n".join(f"• {b}" for b in sec["bullets"])
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*{sec['heading']}*\n\n{bullets}"}})
+        if idx < len(note["sections"]) - 1:
+            blocks.append({"type": "divider"})
+    blocks.append({"type": "divider"})
+    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
+        "💡 전체 명령어는 이 채널의 *도움말 카드* 또는 `/맛집 도움말`에서 언제든 확인할 수 있어요."}]})
+    return blocks
 
 
 def post_help(help_blocks: list[dict[str, Any]], channel: str = "") -> str:
@@ -80,29 +106,37 @@ def post_help(help_blocks: list[dict[str, Any]], channel: str = "") -> str:
 
 def post_patch_notes(channel: str = "", *, force: bool = False) -> str:
     note = latest_note()
+    ver = note["version"]
     with _lock:
         data = load()
         target = channel or data.get("channel", "")
         if not target or target.startswith("D"):
             return "패치노트를 올릴 채널이 없어요. 안내 전용 채널에 봇을 초대한 뒤 `/펫 공지여기`를 입력해 주세요."
         posted_versions = data.get("posted_versions", [])
-        if not force and data.get("channel") == target and note["version"] in posted_versions:
-            return f"🚀 {note['version']} 패치노트는 이미 <#{target}>에 올라가 있어요. 다시 올리려면 `/펫 패치노트 다시`를 입력해 주세요."
-    core.slack_api("chat.postMessage", {
-        "channel": target,
-        "text": f"🚀 mc-ax 패치노트 {note['version']} — {note['title']}",
-        "blocks": patch_note_blocks(note),
-        "unfurl_links": False,
-    })
+        patch_ts_map = data.get("patch_ts", {})
+        existing_ts = patch_ts_map.get(ver) if data.get("channel") == target else ""
+        if not force and data.get("channel") == target and ver in posted_versions:
+            return f"🚀 {ver} 패치노트는 이미 <#{target}>에 올라가 있어요. 내용을 갱신하려면 `/펫 패치노트 다시`를 입력해 주세요."
+    blocks = patch_note_blocks(note)
+    text = f"🚀 mc-ax 패치노트 {ver} — {note['title']}"
+    if existing_ts:
+        try:
+            core.slack_api("chat.update", {"channel": target, "ts": existing_ts, "text": text, "blocks": blocks})
+            core.log(f"패치노트 {ver} 갱신 in {target}")
+            return f"🚀 <#{target}>의 *{ver} 패치노트*를 깔끔하게 갱신했어요!"
+        except Exception as exc:
+            core.log(f"패치노트 갱신 실패(새로 게시 시도): {exc}")
+    res = core.slack_api("chat.postMessage", {"channel": target, "text": text, "blocks": blocks, "unfurl_links": False})
     with _lock:
         data = load()
         data["channel"] = target
         vers = data.setdefault("posted_versions", [])
-        if note["version"] not in vers:
-            vers.append(note["version"])
+        if ver not in vers:
+            vers.append(ver)
+        data.setdefault("patch_ts", {})[ver] = res["ts"]
         save(data)
-    core.log(f"패치노트 {note['version']} 게시 in {target}")
-    return f"🚀 <#{target}>에 *{note['version']} 패치노트*를 올렸어요!"
+    core.log(f"패치노트 {ver} 게시 in {target}")
+    return f"🚀 <#{target}>에 *{ver} 패치노트*를 올렸어요!"
 
 
 def set_channel(channel: str, help_blocks: list[dict[str, Any]]) -> str:
@@ -112,7 +146,7 @@ def set_channel(channel: str, help_blocks: list[dict[str, Any]]) -> str:
     with _lock:
         data = load()
         if data.get("channel") != channel:
-            data = {"channel": channel, "help_ts": "", "posted_versions": []}
+            data = {"channel": channel, "help_ts": "", "posted_versions": [], "patch_ts": {}}
             save(data)
     post_help(help_blocks, channel)
     post_patch_notes(channel)

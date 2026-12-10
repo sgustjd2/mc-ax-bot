@@ -152,3 +152,10 @@ class FunPackTest(BotTestCase):
         router.on_command({"command": "/펫", "text": "패치노트", "user_id": "U1", "channel_id": "C_NOTICE", "response_url": "http://r"})
         self.assertEqual(api.call_count, 0)
         self.assertIn("이미", respond.call_args.args[1])
+        # /펫 패치노트 다시 → 기존 패치노트 메시지를 chat.update로 갱신하고 Markdown 섹션·구분선을 포함
+        api.reset_mock()
+        router.on_command({"command": "/펫", "text": "패치노트 다시", "user_id": "U1", "channel_id": "C_NOTICE", "response_url": "http://r"})
+        self.assertEqual(api.call_args.args[0], "chat.update")
+        blocks = api.call_args.args[1]["blocks"]
+        self.assertIn("divider", [b["type"] for b in blocks])
+        self.assertNotIn("**", json.dumps(blocks, ensure_ascii=False))  # Markdown **bold** → Slack *bold* 변환 확인
