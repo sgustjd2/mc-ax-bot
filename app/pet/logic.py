@@ -31,12 +31,15 @@ ADULT_STAGE = 3  # 청년(150 XP)부터 어른: 형태 배지·'다 자랐어요
 HUNGER_PER_WEEKDAY = 25  # 평일 하루 굶을 때마다 배고픔 +25 (주말은 쉼)
 # 하는 일 → 얻는 XP. 점심은 배도 채운다.
 REWARDS = {"lunch": 3, "lunch_win": 13, "snack": 5, "play": 1, "checkin": 2, "gift_send": 2, "gift_recv": 3,
-           "coffee": 1, "coffee_win": 8, "treat": 1, "clean": 1, "rps": 1, "battle": 1, "battle_recv": 2}  # coffee_win: 커피를 쏜 사람의 펫에게 주는 선행 보상
+           "coffee": 1, "coffee_win": 8, "treat": 1, "clean": 1, "rps": 1, "battle": 1, "battle_recv": 2,
+           "fish": 1, "wellness": 1, "bday_wish": 2, "bday_recv": 3, "drop": 1}  # coffee_win: 커피를 쏜 사람의 펫에게 주는 선행 보상
 FEEDS = {"lunch", "lunch_win"}
 DAILY_CAP = {"lunch": 1, "lunch_win": 1, "snack": 2, "play": 3, "checkin": 1, "gift_send": 3, "gift_recv": 5,
-             "coffee": 2, "coffee_win": 2, "treat": 2, "clean": 3, "rps": 3, "battle": 3, "battle_recv": 5}
-MOOD = {"treat": 5, "lunch": 10, "lunch_win": 10, "gift_recv": 10, "checkin": 5, "clean": 5, "coffee": 3}  # 행동 → 행복 증가
-CARE = {"treat": 1, "clean": 1, "rps": 1, "checkin": 1, "lunch": 1, "lunch_win": 1, "gift_send": 1}  # 돌봄 점수
+             "coffee": 2, "coffee_win": 2, "treat": 2, "clean": 3, "rps": 3, "battle": 3, "battle_recv": 5,
+             "fish": 3, "wellness": 1, "bday_wish": 5, "bday_recv": 20, "drop": 3}
+MOOD = {"treat": 5, "lunch": 10, "lunch_win": 10, "gift_recv": 10, "checkin": 5, "clean": 5, "coffee": 3,
+        "fish": 5, "wellness": 5, "bday_wish": 5, "bday_recv": 10}  # 행동 → 행복 증가
+CARE = {"treat": 1, "clean": 1, "rps": 1, "checkin": 1, "lunch": 1, "lunch_win": 1, "gift_send": 1, "fish": 1, "wellness": 1}  # 돌봄 점수
 MOOD_DECAY = 15  # 평일 하루를 걸를 때마다 행복이 이만큼 줄어든다
 POOP_AFTER = {"treat", "lunch", "lunch_win"}  # 먹으면 똥이 생긴다
 RPS_NAMES = ["✌️ 가위", "✊ 바위", "🖐️ 보"]
@@ -53,7 +56,27 @@ BADGES = {  # id → (이모지, 이름, 설명, 세는 항목, 필요 횟수)
     "rps10": ("🎮", "승부사", "가위바위보 10번 이기기", "rps_win", 10),
     "battle3": ("🥊", "투사", "펫 대결 3번 이기기", "battle_win", 3),
     "shop3": ("🛍️", "멋쟁이", "아이템 3개 사기", "bought", 3),
+    "fisher10": ("🎣", "낚시왕", "탐험·낚시 도감 10종 수집", "fish_kinds", 10),
     "adult": ("🌟", "다 자랐어요", "어른으로 자라기", "adult", 1)}
+FISH_TIERS = [("전설", "🌟"), ("영웅", "💜"), ("희귀", "💙"), ("흔함", "🤍")]
+FISH_POOL = [  # (id, 이모지, 이름, 등급, 가중치, 코인, XP)
+    ("carp", "🐟", "붕어", "흔함", 9, 2, 1),
+    ("shrimp", "🦐", "새우", "흔함", 9, 2, 1),
+    ("can", "🥫", "찌그러진 캔", "흔함", 9, 1, 1),
+    ("clover", "🍀", "네잎클로버", "흔함", 9, 3, 1),
+    ("shell", "🐚", "예쁜 조개", "흔함", 9, 2, 1),
+    ("crab", "🦀", "작은 게", "흔함", 9, 3, 1),
+    ("tropical", "🐠", "열대어", "희귀", 6, 5, 1),
+    ("octo", "🐙", "아기 문어", "희귀", 6, 5, 1),
+    ("squid", "🦑", "오징어", "희귀", 5, 6, 1),
+    ("puffer", "🐡", "복어", "희귀", 5, 6, 1),
+    ("gem", "💎", "반짝이는 조약돌", "희귀", 6, 7, 1),
+    ("shark", "🦈", "미니 상어", "영웅", 5, 12, 2),
+    ("turtle", "🐢", "황금 거북이", "영웅", 5, 12, 2),
+    ("chest", "🎁", "보물 상자", "영웅", 4, 15, 2),
+    ("whale", "🐋", "전설의 흰고래", "전설", 2, 30, 3),
+    ("relic", "👑", "잃어버린 황금 왕관", "전설", 2, 35, 3),
+]
 BADGE_COINS = 10  # 하루에 보상을 받을 수 있는 횟수
 MOODS = [(0, "😊 방금 먹어서 배불러요"), (25, "🙂 아직 괜찮아요"), (50, "😐 슬슬 배고파요"),
          (75, "😢 많이 배고파요… 점심 투표에 같이 가 주세요"), (100, "😭 굶어서 시무룩해요 (그래도 곁에 있을게요)")]
@@ -377,6 +400,46 @@ def clean(uid: str, day: date | None = None) -> dict[str, Any]:
         return {"ok": True, "res": award(uid, "clean", day)}
 
 
+def add_coins(uid: str, amount: int) -> None:
+    """보너스 코인을 안전하게 더해 준다."""
+    if not uid or amount <= 0:
+        return
+    with _lock:
+        pets = _load()
+        pet = pets.setdefault(uid, _new(uid, today()))
+        pet["coins"] = pet.get("coins", 0) + amount
+        _save(pets)
+
+
+def fish(uid: str, day: date | None = None) -> dict[str, Any]:
+    """펫 탐험 · 낚시: 하루 3회, 희귀도별 물고기·보물을 모아 도감을 채우고 코인을 얻는다."""
+    day = day or today()
+    with _lock:
+        pets = _load()
+        pet = pets.setdefault(uid, _new(uid, day))
+        used = _done_today(pet, "fish", day)
+        if used >= DAILY_CAP["fish"]:
+            return {"ok": False, "why": "cap", "left": 0, "pet": pet}
+        picked = random.choices(FISH_POOL, weights=[item[4] for item in FISH_POOL], k=1)[0]
+        fid, icon, name, tier, _, bonus_coins, gain_xp = picked
+        catches = pet.setdefault("catches", {})
+        is_new = fid not in catches
+        catches[fid] = catches.get(fid, 0) + 1
+        pet.setdefault("stats", {})["fish_kinds"] = len(catches)
+        pet["coins"] = pet.get("coins", 0) + bonus_coins
+        _save(pets)
+        res = award(uid, "fish", day, xp=gain_xp)
+        return {
+            "ok": True,
+            "item": {"id": fid, "icon": icon, "name": name, "tier": tier, "coins": bonus_coins, "xp": gain_xp},
+            "is_new": is_new,
+            "left": DAILY_CAP["fish"] - used - 1,
+            "kinds": len(catches),
+            "total_kinds": len(FISH_POOL),
+            "res": res,
+        }
+
+
 def rps(uid: str, move: int, day: date | None = None) -> dict[str, Any]:
     """가위바위보(0 가위 · 1 바위 · 2 보). 져도 조금은 얻는다. 하루 3판."""
     day = day or today()
@@ -618,8 +681,9 @@ def _hearts(value: int) -> str:
     return "💗" * n + "🤍" * (5 - n)
 
 
-MENU = [("pet_events", "🎲 이벤트"), ("pet_shop", "🛍️ 상점"), ("pet_battle", "🥊 대결"), ("pet_gift", "🎁 선물"), ("pet_dex", "📖 도감"),
-        ("pet_team", "👥 팀 펫"), ("pet_rank", "🏆 순위"), ("pet_help", "❓ 안내")]
+MENU = [("pet_fish", "🎣 탐험 · 낚시"), ("pet_events", "🎲 이벤트"), ("pet_shop", "🛍️ 상점"),
+        ("pet_battle", "🥊 대결"), ("pet_gift", "🎁 선물"), ("pet_dex", "📖 도감"),
+        ("pet_bday", "🎂 내 생일 등록"), ("pet_team", "👥 팀 펫"), ("pet_rank", "🏆 순위"), ("pet_help", "❓ 안내")]
 
 
 def back_row() -> dict[str, Any]:
@@ -740,6 +804,49 @@ def dex_blocks(uid: str) -> list[dict[str, Any]]:
         state = "✅ 달성" if b in got else f"🔒 {have} / {need}"
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"{icon} *{name}* · {state}\n{desc}"}})
     return [*blocks, back_row()]
+
+
+def fish_blocks(uid: str, note: str = "", day: date | None = None) -> list[dict[str, Any]]:
+    day = day or today()
+    pet = get(uid)
+    left = max(0, DAILY_CAP["fish"] - _done_today(pet, "fish", day))
+    catches = pet.get("catches", {})
+    body = (note + "\n\n" if note else "") + (
+        f"*오늘 남은 횟수 · {left} / {DAILY_CAP['fish']}*\n"
+        f"*수집 도감 · {len(catches)} / {len(FISH_POOL)}종*  ·  보유 코인 *{pet.get('coins', 0)}🪙*\n"
+        "물고기나 보물을 낚으면 코인과 XP를 얻고, 10종을 모으면 🎣 *낚시왕* 업적을 달성해요!")
+    btns = []
+    if left > 0:
+        btns.append({"type": "button", "action_id": "pet_fish_cast", "style": "primary",
+                     "text": {"type": "plain_text", "text": "🎣 낚싯대 던지기"}})
+    btns.append({"type": "button", "action_id": "pet_fish_dex", "text": {"type": "plain_text", "text": "📖 낚시 도감 보기"}})
+    return [
+        {"type": "header", "text": {"type": "plain_text", "text": "🎣 펫 탐험 · 낚시"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": body}},
+        {"type": "actions", "elements": btns},
+        back_row(),
+    ]
+
+
+def fish_dex_blocks(uid: str) -> list[dict[str, Any]]:
+    pet = get(uid)
+    catches = pet.get("catches", {})
+    blocks: list[dict[str, Any]] = [
+        {"type": "header", "text": {"type": "plain_text", "text": f"🐟 낚시 도감 ({len(catches)} / {len(FISH_POOL)}종)"}},
+    ]
+    for tier, badge_icon in FISH_TIERS:
+        rows = []
+        for fid, icon, name, t, _, coins, _ in FISH_POOL:
+            if t != tier:
+                continue
+            cnt = catches.get(fid, 0)
+            rows.append(f"{icon} *{name}* ({coins}🪙 · {cnt}마리)" if cnt else "❓ ???")
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*{badge_icon} {tier}*\n" + "   ·   ".join(rows)}})
+    blocks.append({"type": "actions", "elements": [
+        {"type": "button", "action_id": "pet_fish", "text": {"type": "plain_text", "text": "🎣 낚시터로 돌아가기"}},
+        {"type": "button", "action_id": "pet_card", "text": {"type": "plain_text", "text": "🐣 내 펫 보기"}},
+    ]})
+    return blocks
 
 
 def rps_blocks(note: str = "", left: int | None = None) -> list[dict[str, Any]]:

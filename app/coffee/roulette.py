@@ -63,7 +63,11 @@ def after_coffee(users: list[str], url: str, starter: str, channel: str = "") ->
              {"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(notes)}},
              {"type": "divider"},
              {"type": "section", "text": {"type": "mrkdwn", "text": f"*👥 참가자 {len(users)}명*\n{who}"}},
-             {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🎲 <@{starter}>님이 돌렸어요  ·  다시 하려면 `/커피`"}]}]
+             {"type": "actions", "elements": [
+                 {"type": "button", "action_id": "coffee_order_open", "style": "primary",
+                  "text": {"type": "plain_text", "text": "📝 단체 주문 받기"},
+                  "value": json.dumps({"host": winner, "title": "커피 단체 주문"})}]},
+             {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🎲 <@{starter}>님이 돌렸어요  ·  다시 하려면 `/커피` · 바로 주문 취합은 `/커피 주문`"}]}]
     spin = lambda: [head("☕ 커피 가챠"),
                     {"type": "section", "text": {"type": "mrkdwn", "text":
                      "🎰  *누가 쏠까요…*\n`[ " + " │ ".join(random.sample(reel, 3)) + " ]`"}},
