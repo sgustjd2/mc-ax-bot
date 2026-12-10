@@ -9,6 +9,7 @@ import json
 import math
 import random
 import threading
+from collections import Counter
 from datetime import date, datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
@@ -297,7 +298,8 @@ def award(uid: str, kind: str, day: date | None = None, xp: int | None = None, m
             pet["last_fed"] = day.isoformat()
         cutoff = (day - timedelta(days=14)).isoformat()
         pet["log"] = {d: v for d, v in pet["log"].items() if d >= cutoff}
-        pet["earned"] = {d: v for d, v in earned.items() if d >= cutoff}
+        last_month_start = (day.replace(day=1) - timedelta(days=1)).replace(day=1).isoformat()  # 월간 정산에 지난달 기록이 필요하다
+        pet["earned"] = {d: v for d, v in earned.items() if d >= last_month_start}
         after = stage_index(pet)
         hatched = None
         if before == 0 and after >= 1 and not pet.get("animal"):  # 알이 깨졌다: 다른 사람이 안 가진 동물 중에서 랜덤!
@@ -645,6 +647,85 @@ def weekly_ranking(day: date | None = None, limit: int = 5) -> list[tuple[str, i
     return sorted([r for r in rows if r[1] > 0], key=lambda r: -r[1])[:limit]
 
 
+# ── 월간 순위 · 명예의 전당 ──────────────────────────────────
+# 순위만 매달 새로 시작한다. 펫의 XP는 건드리지 않고, 날짜별 기록(earned)에서 그 달 것만 더한다.
+
+def prev_month(day: date) -> str:
+    return (day.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
+
+
+def monthly_ranking(month: str, limit: int | None = 5) -> list[tuple[str, int]]:
+    """month('2026-12')에 얻은 XP 순위."""
+    rows = [(uid, sum(v for d, v in p.get("earned", {}).items() if d.startswith(month))) for uid, p in _load().items()]
+    return sorted([r for r in rows if r[1] > 0], key=lambda r: -r[1])[:limit]
+
+
+def _hall_path() -> Path:
+    return PET_PATH.with_name("hall.json")
+
+
+def hall_load() -> dict[str, Any]:
+    path = _hall_path()
+    return json.loads(path.read_text(encoding="utf-8")) if path.exists() else {}
+
+
+def _hall_save(hall: dict[str, Any]) -> None:
+    path = _hall_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
+    tmp.write_text(json.dumps(hall, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(path)
+
+
+def settle_month(day: date) -> None:
+    """지난달 1등을 한 번만 기록한다(동점이면 모두). 맨 처음 실행한 달부터 세고, 그 전 달은 정산하지 않는다."""
+    last = prev_month(day)
+    with _lock:
+        hall = hall_load()
+        if not hall:
+            _hall_save({"settled": last, "posted": last, "history": []})
+            return
+        if hall["settled"] >= last:
+            return
+        rows = monthly_ranking(last, None)
+        if rows:
+            top = rows[0][1]
+            hall["history"].append({"month": last, "winners": [u for u, xp in rows if xp == top], "xp": top})
+        hall["settled"] = last
+        _hall_save(hall)
+
+
+def claim_month_post(day: date) -> dict[str, Any] | None:
+    """아직 안 알린 지난달 결과. 보내기 전에 표시해서 한 번만 올라간다."""
+    last = prev_month(day)
+    with _lock:
+        hall = hall_load()
+        if not hall or hall["posted"] >= last:
+            return None
+        hall["posted"] = last
+        _hall_save(hall)
+    return next((r for r in hall["history"] if r["month"] == last), None)
+
+
+def hall_wins() -> list[tuple[str, int]]:
+    """(사람, 1등 횟수) 많은 순."""
+    return Counter(u for r in hall_load().get("history", []) for u in r["winners"]).most_common()
+
+
+def hall_text() -> str:
+    lines = [f"<@{u}> · 👑 *{n}번*" for u, n in hall_wins()]
+    return "*🏛️ 명예의 전당* (월간 1등 횟수)\n" + ("\n".join(lines) or "아직 비어 있어요. 첫 주인공은 이번 달이 끝나면 정해져요 👀")
+
+
+def month_result_blocks(record: dict[str, Any]) -> list[dict[str, Any]]:
+    month = int(record["month"][5:])
+    winners = " · ".join(f"<@{u}>" for u in record["winners"])
+    return [{"type": "header", "text": {"type": "plain_text", "text": f"👑 {month}월 펫 1등"}},
+            {"type": "section", "text": {"type": "mrkdwn", "text":
+                f"{winners} 님이 *{record['xp']} XP*로 {month}월 1등이에요! 🎉\n순위는 새로 시작해요. 펫은 그대로 계속 자라요."}},
+            {"type": "section", "text": {"type": "mrkdwn", "text": hall_text()}}]
+
+
 def say(pet: dict[str, Any], now: datetime | None = None) -> str:
     """종 성격과 시간대에 맞는 한마디."""
     now = now or datetime.now(KST)
@@ -760,6 +841,8 @@ def help_blocks() -> list[dict[str, Any]]:
          "*대결* · 3판 2선승. 승리 +4 XP, 패배 +1 XP. 하루 3번, 같은 상대는 하루 한 번.\n"
          "*베프* · 같은 점심 후보를 골라 뽑힌 횟수가 3번 이상이면 표시돼요.\n"
          f"*도감* · 업적을 모아요. 달성할 때마다 코인 +{BADGE_COINS}."),
+        ("🏆 순위 · 명예의 전당", "순위는 *매달 1일* 새로 시작해요. 펫의 XP와 나이는 그대로예요.\n"
+         "매달 1등은 *명예의 전당*에 👑 횟수로 쌓여요."),
         ("🌱 성장 단계", "\n".join(
             f"• {name} · {stage_age}살 · 누적 {need} XP"
             for (need, _, name), stage_age in zip(STAGES[1:], STAGE_AGES[1:]))),
@@ -884,16 +967,19 @@ MEDALS = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"]
 
 
 def ranking_blocks(day: date | None = None) -> list[dict[str, Any]]:
-    rows = ranking()
-    if not rows:
+    day = day or today()
+    if not ranking():
         return [{"type": "section", "text": {"type": "mrkdwn", "text": "아직 펫이 없어요. `/펫`으로 알을 받아 가세요 🥚"}}]
     pets = dict(_load())
     week = [f"{m} {emoji(pets[u])} *{pets[u]['name'] or stage_name(pets[u])}* · <@{u}>\n이번 주 *{xp} XP*"
             for m, (u, xp) in zip(MEDALS, weekly_ranking(day))]
-    total = [f"{m} {emoji(p)} *{p['name'] or stage_name(p)}* · <@{uid}>\n누적 *{p['xp']} XP*" for m, (uid, p) in zip(MEDALS, rows)]
+    month = [f"{m} {emoji(pets[u])} *{pets[u]['name'] or stage_name(pets[u])}* · <@{u}>\n{day.month}월 *{xp} XP*"
+             for m, (u, xp) in zip(MEDALS, monthly_ranking(day.strftime("%Y-%m")))]
     return [{"type": "header", "text": {"type": "plain_text", "text": "🏆 펫 순위"}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": "*이번 주 MVP*\n" + ("\n\n".join(week) or "이번 주에 얻은 XP가 아직 없어요")}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": "*누적 순위*\n" + "\n\n".join(total)}}]
+            {"type": "section", "text": {"type": "mrkdwn", "text": f"*{day.month}월 순위* (매달 1일에 새로 시작)\n"
+                                         + ("\n\n".join(month) or "이번 달에 얻은 XP가 아직 없어요")}},
+            {"type": "section", "text": {"type": "mrkdwn", "text": hall_text()}},
+            {"type": "section", "text": {"type": "mrkdwn", "text": "*이번 주 MVP*\n" + ("\n\n".join(week) or "이번 주에 얻은 XP가 아직 없어요")}}]
 
 
 def team_blocks(day: date | None = None) -> list[dict[str, Any]]:

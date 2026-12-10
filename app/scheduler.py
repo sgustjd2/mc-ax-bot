@@ -21,6 +21,7 @@ def lunch_loop() -> None:
             polls.lunch_tick(now)
             pet_schedule.mvp_tick(now)
             pet_schedule.checkin_tick(now)
+            pet_schedule.month_tick(now)
             birthday.birthday_tick(now)
             wellness.tick(now)
             drop.tick(now)
