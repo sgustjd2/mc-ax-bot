@@ -123,7 +123,11 @@
       "bot": [
         "commands",
         "chat:write",
-        "files:write"
+        "files:write",
+        "users:read",
+        "channels:read",
+        "groups:read",
+        "mpim:read"
       ]
     }
   },
