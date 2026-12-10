@@ -2,6 +2,7 @@
 import json
 import urllib.error
 from datetime import datetime, timedelta
+from pathlib import Path
 from unittest import mock
 
 from app import core
@@ -328,7 +329,7 @@ class PetTest(BotTestCase):
         self.assertIn(first, pet.ANIMALS)
         self.assertEqual(first, pet.emoji(pet.get("OLD")))
         # 부화 알림
-        self.assertIn("🦊 가 태어났어요", handlers.feed_note({"gained": 15, "hatched": "🦊", "evolved": "아기", "pet": pet.get("U1")}, "x")[0]["elements"][0]["text"])
+        self.assertIn("🦊 가 태어났어요", handlers.feed_note({"gained": 15, "hatched": "🦊", "evolved": "아기", "pet": pet.get("U1")}, "x")[0]["text"]["text"])
 
     @mock.patch.object(core, "open_view")
     @mock.patch.object(core, "respond")
@@ -354,12 +355,12 @@ class PetTest(BotTestCase):
     def test_animal_image(self):
         pet.award("U1", "snack", xp=15)  # 부화
         animal = pet.get("U1")["animal"]
-        self.assertIsNone(pet.animal_image(pet.get("U1")))  # 올린 파일이 없으면 이모지로 대신한다
-        self.assertNotIn("image", [b["type"] for b in pet.card_blocks("U1")])
-        files = pet.PET_PATH.with_name("animal_files.json")
-        files.write_text(json.dumps({animal: {"1": "F123", "10": "F10"}}))
+        name = pet.ANIMAL_IMAGES[animal]
+        with mock.patch.object(pet, "ANIMAL_DIR", Path(self.tmp.name) / "empty_animals"):
+            self.assertIsNone(pet.animal_image(pet.get("U1")))  # 그림 폴더가 없으면 이모지로 대신한다
+            self.assertNotIn("image", [b["type"] for b in pet.card_blocks("U1")])
         img = pet.animal_image(pet.get("U1"))
-        self.assertEqual(img["slack_file"], {"id": "F123"})
+        self.assertEqual(img["image_url"], f"{pet.ANIMAL_URL_BASE}/{name}_1.png")
         self.assertEqual(pet.card_blocks("U1")[1], img)  # 헤더 바로 아래에 큰 그림
         # 알일 때는 그림이 없고, 부화 알림은 그림과 함께 크게 나온다
         pet.get("U2")
@@ -368,11 +369,18 @@ class PetTest(BotTestCase):
         self.assertEqual(handlers.feed_note(res, "x")[1], img)
         self.assertEqual(handlers.feed_note({**res, "hatched": None}, "x")[1], img)  # 성장도 그림과 함께
         self.assertEqual(handlers.feed_note({**res, "hatched": None, "evolved": None}, "x")[0]["type"], "context")
-        files.write_text("깨진 json")  # 파일이 망가져도 카드는 그려진다
-        self.assertIsNone(pet.animal_image(pet.get("U1")))
         self.assertTrue(set(pet.ANIMAL_IMAGES) == set(pet.ANIMALS))
         self.assertTrue(all((core.ROOT / "assets" / "animals" / f"{n}_{a}.png").exists()  # 20종 × 7단계(1~100살)
                             for n in pet.ANIMAL_IMAGES.values() for a in pet.STAGE_AGES[1:]))
+
+    def test_unique_hatch_animals(self):
+        seen = set()
+        for i in range(len(pet.ANIMALS)):
+            res = pet.award(f"U{i}", "snack", xp=15)
+            seen.add(res["hatched"])
+        self.assertEqual(seen, set(pet.ANIMALS))  # 20명까지는 서로 안 겹치는 동물이 나온다
+        res21 = pet.award("U_extra", "snack", xp=15)
+        self.assertIn(res21["hatched"], pet.ANIMALS)  # 21명째도 정상 부화
 
     @mock.patch.object(core, "slack_api", return_value={"ok": True})
     @mock.patch.object(core, "respond")
@@ -397,15 +405,20 @@ class PetTest(BotTestCase):
     def test_stage_images_and_adult(self):
         pet.award("U1", "snack", xp=15)
         animal = pet.get("U1")["animal"]
-        pet.PET_PATH.with_name("animal_files.json").write_text(json.dumps({animal: {"1": "A1", "10": "A10", "40": "A40"}}))
-        pick = lambda: pet.animal_image(pet.get("U1"))["slack_file"]["id"]
-        self.assertEqual(pick(), "A1")
-        data = pet._load(); data["U1"]["xp"] = 60; pet._save(data)
-        self.assertEqual(pick(), "A10")
-        data = pet._load(); data["U1"]["xp"] = 150; pet._save(data)
-        self.assertEqual(pick(), "A10")  # 20살 그림이 없으면 가장 가까운 어린 단계
-        data = pet._load(); data["U1"]["xp"] = 700; pet._save(data)
-        self.assertEqual(pick(), "A40")
+        name = pet.ANIMAL_IMAGES[animal]
+        fake_dir = Path(self.tmp.name) / "animals"
+        fake_dir.mkdir()
+        for a in (1, 10, 40):
+            (fake_dir / f"{name}_{a}.png").write_bytes(b"png")
+        with mock.patch.object(pet, "ANIMAL_DIR", fake_dir):
+            pick = lambda: pet.animal_image(pet.get("U1"))["image_url"].rsplit("/", 1)[-1]
+            self.assertEqual(pick(), f"{name}_1.png")
+            data = pet._load(); data["U1"]["xp"] = 60; pet._save(data)
+            self.assertEqual(pick(), f"{name}_10.png")
+            data = pet._load(); data["U1"]["xp"] = 150; pet._save(data)
+            self.assertEqual(pick(), f"{name}_10.png")  # 20살 그림이 없으면 가장 가까운 어린 단계
+            data = pet._load(); data["U1"]["xp"] = 700; pet._save(data)
+            self.assertEqual(pick(), f"{name}_40.png")
         # 어른(청년, 150 XP)부터 형태 배지 · '다 자랐어요' 업적
         data = pet._load(); data["U1"]["xp"] = 140; data["U1"]["care"] = 40; pet._save(data)
         self.assertEqual(pet.badge(pet.get("U1")), "")

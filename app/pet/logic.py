@@ -14,6 +14,8 @@ from pathlib import Path
 from typing import Any
 
 PET_PATH = Path(__file__).resolve().parents[2] / "data" / "pets.json"
+ANIMAL_DIR = Path(__file__).resolve().parents[2] / "assets" / "animals"
+ANIMAL_URL_BASE = "https://raw.githubusercontent.com/sgustjd2/mc-ax-bot/main/assets/animals"
 KST = timezone(timedelta(hours=9))
 _lock = threading.RLock()
 
@@ -118,18 +120,18 @@ def stage_index(pet: dict[str, Any]) -> int:
 
 
 def animal_image(pet: dict[str, Any], animal: str | None = None) -> dict[str, Any] | None:
-    """알을 깬 펫의 동물 그림(Slack 이미지 요소). 올려 둔 파일이 없으면 None → 이모지로 대신한다."""
+    """알을 깬 펫의 동물 그림(Slack 이미지 요소). 현재 나이 이하 중 가장 가까운 그림을 고르고, 없으면 None."""
     animal = animal or (pet.get("animal") if stage_index(pet) else None)
-    path = PET_PATH.with_name("animal_files.json")
-    try:
-        files = json.loads(path.read_text(encoding="utf-8")).get(animal) if animal and path.exists() else None
-    except (OSError, ValueError):
-        files = None
-    if not isinstance(files, dict):
+    name = ANIMAL_IMAGES.get(animal) if animal else None
+    if not name or not ANIMAL_DIR.is_dir():
         return None
-    # 지금 단계 나이의 그림, 없으면 그보다 어린 단계 중 가장 가까운 그림
-    ages = [a for a in STAGE_AGES[1:stage_index(pet) + 1] if str(a) in files]
-    return {"type": "image", "slack_file": {"id": files[str(ages[-1])]}, "alt_text": f"{animal} {ANIMAL_IMAGES.get(animal, '')} {ages[-1]}살"} if ages else None
+    cur_age = max(1, age(pet))
+    ages = sorted(int(s) for p in ANIMAL_DIR.glob(f"{name}_*.png")
+                  if (s := p.stem.split("_")[-1]).isdigit() and int(s) <= cur_age)
+    if not ages:
+        return None
+    picked = ages[-1]
+    return {"type": "image", "image_url": f"{ANIMAL_URL_BASE}/{name}_{picked}.png", "alt_text": f"{animal} {name} {picked}살"}
 
 
 def emoji(pet: dict[str, Any]) -> str:
@@ -262,8 +264,10 @@ def award(uid: str, kind: str, day: date | None = None, xp: int | None = None, m
         pet["earned"] = {d: v for d, v in earned.items() if d >= cutoff}
         after = stage_index(pet)
         hatched = None
-        if before == 0 and after >= 1 and not pet.get("animal"):  # 알이 깨졌다: 어떤 동물이 나올지는 랜덤!
-            pet["animal"] = hatched = random.choice(ANIMALS)
+        if before == 0 and after >= 1 and not pet.get("animal"):  # 알이 깨졌다: 다른 사람이 안 가진 동물 중에서 랜덤!
+            used = {p.get("animal") for p in pets.values() if p.get("animal")}
+            pool = [a for a in ANIMALS if a not in used] or ANIMALS
+            pet["animal"] = hatched = random.choice(pool)
         if after >= ADULT_STAGE:
             stats["adult"] = 1
         new_badges = _new_badges(pet)
