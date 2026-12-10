@@ -29,22 +29,25 @@ def on_pet_command(payload: dict[str, Any], arg: str, url: str) -> None:
 
 
 def feed_note(res: dict[str, Any], what: str) -> list[dict[str, Any]]:
-    """보상을 받았을 때 답에 붙이는 한 줄."""
+    """XP를 먼저 보여 주고 부화·성장·추가 보상은 각각 새 줄에 알린다."""
     if not res["gained"]:
         return []
-    text = f"{pet.emoji(res['pet'])} {what} +{res['gained']} XP"
+    lines = [f"{pet.emoji(res['pet'])} {what} · *+{res['gained']} XP*"]
     if res.get("hatched"):
-        text += f"  ·  🐣 *짠!* 알이 깨졌어요 → {res['hatched']} 가 태어났어요!"
+        lines.append(f"🐣 *알이 깨졌어요!* {res['hatched']} 가 태어났어요!")
     elif res["evolved"]:
-        text += f"  ·  🎉 *{res['evolved']}*({pet.age(res['pet'])}살)으로 자랐어요!"
+        lines.append(f"🎉 *{res['evolved']}*({pet.age(res['pet'])}살)으로 자랐어요!")
     if res.get("quest"):
-        text += f"  ·  📋 *오늘의 퀘스트 완료!* XP +{res['quest']} · 코인 +{pet.QUEST_BONUS[1]}"
+        lines.append(f"📋 *오늘의 퀘스트 완료!* +{res['quest']} XP · 코인 +{pet.QUEST_BONUS[1]}")
     for badge in res.get("new_badges", []):
-        text += f"  ·  🏅 *{badge}* 달성! 코인 +{pet.BADGE_COINS}"
+        lines.append(f"🏅 *{badge}* 달성 · 코인 +{pet.BADGE_COINS}")
     if res.get("team_evolved"):
-        text += f"  ·  🎊 우리 팀 펫이 *{res['team_evolved']}*(으)로 자랐어요!"
+        lines.append(f"🎊 우리 팀 펫이 *{res['team_evolved']}*(으)로 자랐어요!")
+    text = "\n".join(lines)
     if (res.get("hatched") or res["evolved"]) and (img := pet.animal_image(res["pet"], res.get("hatched"))):  # 부화·성장은 그림과 함께 크게 보여 준다
         return [{"type": "section", "text": {"type": "mrkdwn", "text": text}}, img]
+    if len(lines) > 1:
+        return [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
     return [{"type": "context", "elements": [{"type": "mrkdwn", "text": text}]}]
 
 
@@ -52,14 +55,14 @@ def pet_reply(url: str, user: str, note: str, res: dict[str, Any] | None = None)
     """행동 결과 한 줄을 맨 위에 붙여 펫 카드를 그 자리에서 새로 그린다(스탯이 바로 바뀐다)."""
     lines = [{"type": "section", "text": {"type": "mrkdwn", "text": note}}]
     if res:
-        lines += feed_note(res, "얻음")
+        lines += feed_note(res, "펫 보상")
     core.respond(url, "내 펫", [*lines, *pet.card_blocks(user)], replace=True)
 
 
 def pet_care(aid: str, user: str, url: str) -> None:
     """🍙 간식 · 🧼 청소 · 🌅 출석 · 🎮 가위바위보 · 카드 · 안내."""
     mine = pet.get(user)
-    name = f"{pet.emoji(mine)} {mine['name'] or pet.stage_name(mine)}"
+    name = f"{pet.emoji(mine)} {core.esc(mine['name'] or pet.stage_name(mine))}"
     if aid == "pet_pat":  # 출석은 잠든 시간에도 된다
         res = pet.checkin(user)
         if res["already"]:
@@ -79,8 +82,8 @@ def pet_care(aid: str, user: str, url: str) -> None:
         item = aid[9:]
         result = pet.buy(user, item)
         icon, label, cost = pet.SHOP[item]
-        note = {"ok": f"🛍️ {icon} *{label}* 을(를) 샀어요! 바로 입혀 줬어요 ✨", "owned": "이미 가지고 있어요",
-                "poor": f"🪙 코인이 모자라요 ({label} {cost}🪙). 활동하고 퀘스트를 깨서 모아요!"}[result]
+        note = {"ok": f"🛍️ *{label}* 샀어요!\n펫에게 바로 입혀 줬어요.", "owned": "이미 가지고 있는 아이템이에요.",
+                "poor": f"🪙 *코인이 모자라요.*\n{label} 가격은 {cost}코인이에요. 출석과 퀘스트로 코인을 모아 보세요."}[result]
         core.respond(url, "펫 상점", pet.shop_blocks(user, note), replace=True)
     elif aid.startswith("shop_wear_") and aid[10:] in pet.SHOP:
         icon, label, _ = pet.SHOP[aid[10:]]
@@ -148,9 +151,9 @@ def after_battle(to: str, url: str, user: str) -> None:
     mine, theirs = out["a"]["pet"], out["b"]["pet"]
     me = f"{pet.accessories(mine)}{pet.emoji(mine)} *{mine['name'] or pet.stage_name(mine)}*"
     you = f"{pet.accessories(theirs)}{pet.emoji(theirs)} *{theirs['name'] or pet.stage_name(theirs)}*"
-    rounds = "\n".join(f"{i}라운드   {'🟢 이겼다!' if w else '🔴 졌다…'}" for i, w in enumerate(out["rounds"], 1))
+    rounds = "\n".join(f"{i}라운드 · {'🟢 승리' if w else '🔴 패배'}" for i, w in enumerate(out["rounds"], 1))
     verdict = f"🏆 {me} 승리!" if out["won"] else f"😢 {me} 패배… 그래도 열심히 싸웠어요"
-    body = f"{me}   🆚   {you}\n\n{rounds}\n\n{verdict}"
+    body = f"{verdict}\n\n{me} 🆚 {you}\n\n*라운드 기록 · 도전한 펫 기준*\n{rounds}"
     try:  # 상대에게 DM
         core.slack_api("chat.postMessage", {"channel": to, "text": f"🥊 <@{user}>님의 펫이 도전했어요!", "blocks": [
             {"type": "section", "text": {"type": "mrkdwn", "text": f"🥊 <@{user}>님의 펫이 도전했어요!\n\n{body}"}},
@@ -168,11 +171,11 @@ def after_gift(to: str, msg: str, url: str, user: str) -> None:
                       "cap": "하루에 세 명까지만 선물할 수 있어요 🎁"}[res])
         return
     mine, theirs = res["send"]["pet"], res["recv"]["pet"]
-    note = f" 💬 \"{msg}\"" if msg else ""
+    note = f"\n\n💬 {core.esc(msg)}" if msg else ""
     try:  # 받는 사람에게 DM
         core.slack_api("chat.postMessage", {"channel": to, "text": f"🎁 <@{user}>님이 {pet.emoji(theirs)} 펫에게 간식을 보냈어요!{note}",
                                        "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text":
-                                           f"🎁 <@{user}>님이 {pet.emoji(theirs)} *{theirs['name'] or pet.stage_name(theirs)}*에게 간식을 보냈어요!{note}"}},
+                                           f"🎁 *간식 선물이 도착했어요!*\n<@{user}>님 → {pet.emoji(theirs)} *{core.esc(theirs['name'] or pet.stage_name(theirs))}*{note}"}},
                                            *feed_note(res["recv"], "선물 받음")]})
     except Exception as exc:
         core.log(f"선물 DM 실패 {to}: {exc}")

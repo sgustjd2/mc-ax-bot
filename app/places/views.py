@@ -32,19 +32,20 @@ def cat_tag(p: dict[str, Any]) -> str:
 
 
 def place_line(p: dict[str, Any]) -> dict[str, Any]:
-    """목록용 압축 2줄: 도보 시간 먼저(크게) · 이름 · 별점 / 분류 · 가격 · 포장 · 주소."""
+    """도보·이름 → 분류·가격 → 주소·추천 메뉴. 공백 정렬 없이 좁은 화면에서도 읽히게 한다."""
     name = f"<{p['url']}|{core.esc(p['name'])}>" if p.get("url") else core.esc(p["name"])
-    star = f"   ⭐ *{p['rating']:.1f}* ({p.get('reviews', 0)})" if p.get("rating") else ""
+    star = f" · ⭐ *{p['rating']:.1f}* (후기 {p.get('reviews', 0)}개)" if p.get("rating") else ""
     walk = f"{'≈' if p.get('walk_approx') else ''}{p['walk_min']}분"
     tags = [cat_tag(p)]
     if p.get("price"):
         tags.append(f"💰 {core.esc(p['price'])}")
     if p.get("takeout") == "yes":
         tags.append("🥡 포장")
-    tags.append(f"📍 {core.esc(short_addr(p))}")
-    lines = [f"🚶 *{walk}*  ·  *{name}*{star}", "     " + "  ·  ".join(tags)]
+    lines = [f"🚶 *{walk}* · *{name}*{star}", " · ".join(tags)]
+    if addr := short_addr(p):
+        lines.append(f"📍 {core.esc(addr)}")
     if p.get("recommend"):
-        lines.append(f"     👍 {core.esc(p['recommend'])}")
+        lines.append(f"추천 메뉴 · {core.esc(p['recommend'])}")
     return {"type": "section", "block_id": f"p_{p['id']}", "text": {"type": "mrkdwn", "text": "\n".join(lines)}}
 
 
@@ -62,7 +63,7 @@ def manage_block(places: list[dict[str, Any]]) -> dict[str, Any]:
 def place_text(p: dict[str, Any]) -> str:
     """두세 줄 카드: 이름·별점 / 분류·가격·포장 / 추천 메뉴."""
     name = f"<{p['url']}|{core.esc(p['name'])}>" if p.get("url") else core.esc(p["name"])
-    star = f"   ⭐ *{p['rating']:.1f}*  ({p.get('reviews', 0)})" if p.get("rating") else ""
+    star = f"⭐ *{p['rating']:.1f}* · 후기 {p.get('reviews', 0)}개" if p.get("rating") else ""
     tags = [cat_tag(p)]
     if p.get("price"):
         tags.append(f"💰 {core.esc(p['price'])}")
@@ -70,20 +71,20 @@ def place_text(p: dict[str, Any]) -> str:
         tags.append("🥡 포장 가능")
     elif p.get("takeout") == "no":
         tags.append("포장 안 됨")
-    lines = [f"*{name}*{star}", "  ·  ".join(tags)]
+    lines = [f"*{name}*", *([star] if star else []), " · ".join(tags)]
     if p.get("recommend"):
-        lines.append(f"👍 {core.esc(p['recommend'])}")
+        lines.append(f"*추천 메뉴* · {core.esc(p['recommend'])}")
     return "\n".join(lines)
 
 
 def place_meta(p: dict[str, Any]) -> dict[str, Any]:
-    """작은 회색 글씨 한 줄: 도보·주소·전화·영업시간."""
+    """도보·주소·전화·영업시간을 한 항목씩 보여 준다."""
     bits = [f"🚶 {'≈' if p.get('walk_approx') else ''}{p['walk_min']}분 · {core.fmt_m(p['walk_m'])}", f"📍 {core.esc(short_addr(p))}"]
     if p.get("phone"):
         bits.append(f"☎ {core.esc(p['phone'])}")
     if p.get("hours"):
         bits.append(f"🕐 {core.esc(p['hours'])}")
-    return {"type": "context", "elements": [{"type": "mrkdwn", "text": "   ".join(bits)}]}
+    return {"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(bits)}}
 
 
 def place_block(p: dict[str, Any]) -> dict[str, Any]:
@@ -116,9 +117,11 @@ def list_message(text: str, *, shared: bool = False, page: int = 0) -> tuple[str
     blocks: list[dict[str, Any]] = [
         {"type": "header", "text": {"type": "plain_text", "text": title[:150]}},
         {"type": "context", "elements": [{"type": "mrkdwn", "text":
-            (f"🔎 {core.esc(cond)}  ·  " if cond else "") + f"📍 {core.OFFICE['name']} 기준 {order}{rng}  ·  `/맛집 도움말`"}]}]
+            (f"검색 조건 · {core.esc(cond)}\n" if cond else "") +
+            f"{core.esc(core.OFFICE['name'])} 기준 · {order}{rng}"}]}]
     if not found:
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "조건에 맞는 곳이 없어요. 조건을 넓혀 보세요."}})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text":
+            "*조건에 맞는 맛집이 없어요.*\n도보 시간이나 가격 조건을 넓혀 보세요. 전체 목록은 `/맛집`으로 볼 수 있어요."}})
     band = None
     for p in shown:
         if q["sort"] == "walk":

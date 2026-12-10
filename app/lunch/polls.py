@@ -63,21 +63,24 @@ def lunch_blocks(poll: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
         blocks = [{"type": "header", "text": {"type": "plain_text", "text": f"✅ 오늘 점심은 {win['name']}!"[:150]}},
                   views.place_line(win) if win.get("url") or win.get("category") else
                   {"type": "section", "text": {"type": "mrkdwn", "text": core.esc(win["name"])}},
-                  {"type": "section", "text": {"type": "mrkdwn", "text": "👥 *같이 가요*  " +
-                                               " ".join(f"<@{u}>" for u in votes.get(poll["winner"], []))}}]
+                  {"type": "section", "text": {"type": "mrkdwn", "text":
+                      f"*👥 같이 가요 · {len(votes.get(poll['winner'], []))}명*\n" +
+                      "\n".join(f"• <@{u}>" for u in votes.get(poll["winner"], []))}}]
         if poll.get("evolved"):
             blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "\n".join(
                 f"🎉 <@{u}>님의 펫이 {e} *{name}*(으)로 자랐어요!" for u, name, e in poll["evolved"])}]})
         return f"✅ 오늘 점심은 {win['name']}!", blocks
     blocks: list[dict[str, Any]] = [
         {"type": "header", "text": {"type": "plain_text", "text": "🍽️ 오늘 점심 같이 가요!"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text":
+            f"*마감 {datetime.fromisoformat(poll['close_at']):%H:%M}* · 가장 많이 고른 곳으로 정해요.\n"
+            "가고 싶은 곳의 버튼을 눌러 주세요."}},
         {"type": "context", "elements": [{"type": "mrkdwn", "text":
-            f"{datetime.fromisoformat(poll['close_at']):%H:%M}에 가장 많이 고른 곳으로 정해요  ·  여러 곳 골라도 되고, 다시 누르면 취소돼요  ·  "
-            "참여하면 🥚 펫이 밥을 먹어요 (`/펫`)"}]}]
+            "여러 곳에 투표할 수 있어요. 같은 버튼을 다시 누르면 취소돼요.\n참여하면 펫이 밥을 먹고 XP를 받아요."}]}]
     for p in cands:
         who = votes.get(p["id"], [])
         blocks += [views.place_line(p), {"type": "context", "elements": [{"type": "mrkdwn", "text":
-                   ("👥 " + " ".join(f"<@{u}>" for u in who)) if who else "아직 아무도 없어요"}]}]
+                   (f"투표 {len(who)}명 · " + ", ".join(f"<@{u}>" for u in who)) if who else "아직 투표가 없어요"}]}]
     blocks.append({"type": "actions", "elements": [
         {"type": "button", "action_id": f"lunch_vote_{i}", "text": {"type": "plain_text",  # 같은 줄에서는 action_id가 달라야 한다
          "text": f"🙋 {p['name'][:24]} ({len(votes.get(p['id'], []))})"},
@@ -179,9 +182,9 @@ def on_lunch_command(payload: dict[str, Any], arg: str, url: str) -> None:
             state["channel"] = channel
             state.pop("failed", None)
             save_lunch(state)
-        core.respond(url, "✅ 앞으로 평일 "
-                f"{LUNCH_OPEN[0]}:{LUNCH_OPEN[1]:02d}에 이 채널에 점심 투표를 올려요. "
-                "mc-ax가 이 채널에 없으면 `/invite @mc-ax`로 초대해 주세요. (끄기: `/점심 끄기`)")
+        core.respond(url, "✅ *자동 점심 투표를 설정했어요.*\n"
+                f"평일 {LUNCH_OPEN[0]:02d}:{LUNCH_OPEN[1]:02d} 시작 · {LUNCH_CLOSE[0]:02d}:{LUNCH_CLOSE[1]:02d} 마감\n\n"
+                "봇 초대 · `/invite @mc-ax`\n자동 투표 끄기 · `/점심 끄기`")
     elif arg == "끄기":
         with _lunch_lock:
             state = load_lunch()

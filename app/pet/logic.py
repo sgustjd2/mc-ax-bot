@@ -610,16 +610,19 @@ def back_row() -> dict[str, Any]:
 
 
 def card_blocks(uid: str, day: date | None = None, now: datetime | None = None) -> list[dict[str, Any]]:
-    """`/펫` 화면. 이름 → 성장 → 상태 4칸 → 퀘스트 → 한마디 → 버튼 4개 + 더 보기 메뉴."""
+    """`/펫` 화면. 성장·상태·퀘스트를 나누고 각 퀘스트를 한 줄씩 보여 준다."""
     pet, day = get(uid), day or today()
     now = now or datetime.now(KST)
     idx, hung = stage_index(pet), hunger(pet, day)
     name = (pet["name"] or "이름 없는 " + stage_name(pet)) + badge(pet)
     if idx + 1 < len(STAGES):
         need = STAGES[idx + 1][0]
-        grow = f"{_bar(pet['xp'] - STAGES[idx][0], need - STAGES[idx][0], 10)}   {pet['xp']} / {need} XP   →   {'🐣 부화!' if idx == 0 else f'{STAGES[idx + 1][2]} ({STAGE_AGES[idx + 1]}살)'}"
+        next_stage = "부화" if idx == 0 else f"{STAGES[idx + 1][2]} ({STAGE_AGES[idx + 1]}살)"
+        grow = (f"*{pet['xp']} / {need} XP*\n"
+                f"{_bar(pet['xp'] - STAGES[idx][0], need - STAGES[idx][0], 10)}\n"
+                f"다음 성장 · {next_stage}까지 {need - pet['xp']} XP")
     else:
-        grow = f"✨ 더 자랄 수 없는 100살이에요!   (누적 {pet['xp']} XP)"
+        grow = f"✨ 100살까지 자랐어요!\n누적 *{pet['xp']} XP*"
     full = "🍚" * ((100 - hung) // 25) + "⚪" * (hung // 25)
     poop = pet.get("poop", 0)
     streak = streak_now(pet, day)
@@ -631,9 +634,9 @@ def card_blocks(uid: str, day: date | None = None, now: datetime | None = None) 
         status = next(text for limit, text in reversed(MOODS) if hung >= limit)
     done = pet["log"].get(day.isoformat(), {})
     qs = quests(uid, day)
-    qline = "     ".join(("☑️ " if quest_done(done, k) else "⬜ ") + (QUEST_POOL.get(k) or "🌅 출석") for k in qs)
+    qline = "\n".join(("☑️ " if quest_done(done, k) else "⬜ ") + (QUEST_POOL.get(k) or "🌅 출석") for k in qs)
     friend = best_friend(pet)
-    extra = "     ".join(filter(None, [f"🔥 연속 출석 {streak}일째" if streak else "", f"💞 베프 <@{friend[0]}> ({friend[1]}번)" if friend else ""]))
+    extra = "\n".join(filter(None, [f"🔥 연속 출석 {streak}일째" if streak else "", f"💞 베프 <@{friend[0]}> ({friend[1]}번)" if friend else ""]))
     btn = lambda aid, text, **kw: {"type": "button", "action_id": aid, "text": {"type": "plain_text", "text": text}, **kw}
     blocks: list[dict[str, Any]] = [
         {"type": "header", "text": {"type": "plain_text", "text": f"{accessories(pet)}{emoji(pet)}  {name}"[:150]}},
@@ -644,52 +647,63 @@ def card_blocks(uid: str, day: date | None = None, now: datetime | None = None) 
             {"type": "mrkdwn", "text": f"*😊  행복*\n{_hearts(happiness(pet, day))}"},
             {"type": "mrkdwn", "text": f"*🧼  청결*\n{'💩' * poop if poop else '✨ 깨끗해요'}"},
             {"type": "mrkdwn", "text": f"*🪙  코인*\n{pet.get('coins', 0)}"}]},
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"*📋  오늘의 퀘스트  ({sum(quest_done(done, k) for k in qs)} / 3)*\n{qline}"}},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"{status}\n💬  {say(pet, now)}" + (f"\n{extra}" if extra else "")}]},
+        {"type": "section", "text": {"type": "mrkdwn", "text": f"*📋 오늘의 퀘스트 · {sum(quest_done(done, k) for k in qs)} / 3 완료*\n{qline}"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text": status}},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"💬 {say(pet, now)}" + (f"\n{extra}" if extra else "")}]},
         {"type": "divider"},
         {"type": "actions", "elements": [
             btn("pet_treat", "🍙 간식"), btn("pet_rps", "🎮 가위바위보"), btn("pet_clean", "🧼 청소"),
             btn("pet_pat", "🌅 출석" if done.get("checkin") else "🌅 출석하기", **({} if done.get("checkin") else {"style": "primary"}))]},
         {"type": "actions", "elements": [{
-            "type": "static_select", "action_id": "pet_menu", "placeholder": {"type": "plain_text", "text": "🎒 더 보기  (상점 · 대결 · 선물 · 도감 …)"},
+            "type": "static_select", "action_id": "pet_menu", "placeholder": {"type": "plain_text", "text": "🎒 더 보기"},
             "options": [{"text": {"type": "plain_text", "text": label}, "value": aid} for aid, label in MENU]}]}]
     return blocks
 
 
 def help_blocks() -> list[dict[str, Any]]:
-    text = ("*🥚  펫 키우는 법*\n\n"
-            "🌅  *출석*   하루 한 번 · 연속일수가 쌓이면 XP 가 늘어요 (5·10·20일째 보너스)\n"
-            "🍙  *간식*   배고픔을 조금 풀어 줘요 · 하루 2번 · 먹으면 💩 이 생겨요\n"
-            "🧼  *청소*   💩 을 치워요 · 3개 쌓이면 🤒 아파요\n"
-            "🎮  *가위바위보*   이기면 행복이 쑥! 져도 조금은 얻어요 · 하루 3판\n"
-            "🍽️  *점심 같이 가요*   투표하면 든든하게 한 끼 (뽑힌 곳에 가면 XP +13)\n"
-            "🎁  *선물*   동료 펫에게 간식을 보내요 · ☕ 커피를 쏘면 선행 +8\n"
-            "🍪  *맛집 등록·수정*   +5 XP\n\n"
-            "*🪙  코인과 퀘스트*\n"
-            "활동하면 🪙 코인이 쌓여요 (XP 는 그대로 안 줄어요). 매일 *📋 오늘의 퀘스트* 3개를 다 하면 XP +5 · 코인 +10!\n"
-            "출석할 때 월요일 😴 · 금요일 🎉 · 가끔 🍀 럭키 이벤트가 붙어요.\n"
-            "🛍️  *상점*   코인으로 모자·리본 같은 아이템을 사서 꾸며요 (최대 3개 착용)\n"
-            "🥊  *대결*   동료 펫과 3판 2선승! 이기면 XP +4, 져도 +1 (하루 3번, 같은 상대는 하루 한 번)\n"
-            "💞  *베프*   같이 점심을 가서 뽑히면 친해져요 (3번 넘으면 베프)\n"
-            "📖  *도감*   업적 배지를 모아요 · 달성할 때마다 코인 +10 (업적 집계는 오늘부터예요)\n\n"
-            "*🌱  자라는 단계*   🥚 알 → (15 XP) *부화! 어떤 동물이 나올지는 랜덤* → 아기 1살 → 10살(60 XP) → 20살(150) → 40살(350) → 60살(650) → 80살(1000) → 100살(1500)\n"
-            "나이는 XP에 따라 5살씩 올라가고, 단계가 바뀔 때마다 모습이 달라져요.\n"
-            "20살(청년)부터 돌봄 점수가 높으면 ✨우등, 너무 낮으면 😈말썽 배지가 붙어요.\n"
-            "펫은 절대 죽지 않아요. 굶거나 지저분해도 시무룩할 뿐이에요 🫶\n"
-            "밤 9시부터 아침 8시까지는 쿨쿨 자요 💤 (출석과 상점은 언제든 돼요)")
-    return [{"type": "section", "text": {"type": "mrkdwn", "text": text}}]
+    sections = [
+        ("🌅 매일 돌보기", "*출석* · 하루 한 번, 연속 출석하면 XP가 늘어요. 5·10·20일째는 추가 보너스!\n"
+         "*간식* · 배고픔을 줄여요. 하루 2번 줄 수 있어요.\n"
+         "*청소* · 💩을 치워요. 3개 쌓이면 아파요.\n"
+         "*가위바위보* · 승리 +3 XP, 비기거나 져도 +1 XP. 하루 3판이에요."),
+        ("🍽️ 함께 활동하고 XP 받기", "*점심 투표* · 참여 +3 XP, 내가 고른 곳이 뽑히면 +13 XP.\n"
+         "*맛집 등록·수정* · +5 XP, 하루 2번.\n"
+         "*커피 쏘기* · 선행 보상 +8 XP.\n"
+         "*선물* · 동료 펫에게 간식을 보내고 함께 XP를 받아요."),
+        ("📋 퀘스트 · 코인", "카드에 표시된 *오늘의 퀘스트 3개*를 완료해 보세요.\n"
+         f"완료 보상 · *+{QUEST_BONUS[0]} XP · 코인 +{QUEST_BONUS[1]}*\n"
+         "활동으로 모은 코인은 상점에서 쓸 수 있어요.\n"
+         "출석할 때 월요일·금요일 보너스와 가끔 럭키 이벤트도 있어요."),
+        ("🎒 더 보기", f"*상점* · 코인으로 꾸미기 아이템 구매, 최대 {MAX_WORN}개 착용.\n"
+         "*대결* · 3판 2선승. 승리 +4 XP, 패배 +1 XP. 하루 3번, 같은 상대는 하루 한 번.\n"
+         "*베프* · 같은 점심 후보를 골라 뽑힌 횟수가 3번 이상이면 표시돼요.\n"
+         f"*도감* · 업적을 모아요. 달성할 때마다 코인 +{BADGE_COINS}."),
+        ("🌱 성장 단계", "\n".join(
+            f"• {name} · {stage_age}살 · 누적 {need} XP"
+            for (need, _, name), stage_age in zip(STAGES[1:], STAGE_AGES[1:]))),
+        ("💤 쉬는 시간", "밤 9시부터 아침 8시까지 자요. 출석과 상점은 언제든 이용할 수 있어요.\n"
+         "펫은 죽지 않고 XP도 줄지 않아요. 천천히 함께 키워요."),
+    ]
+    return [
+        {"type": "header", "text": {"type": "plain_text", "text": "🥚 펫 키우는 법"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text":
+            "15 XP를 모으면 알에서 20종 중 한 동물이 태어나요.\n나이는 XP에 따라 5살씩 올라가고, 단계가 바뀌면 모습도 달라져요.\n"
+            "청년부터 돌봄 점수에 따라 우등·말썽 배지가 붙어요."}},
+        *[{"type": "section", "text": {"type": "mrkdwn", "text": f"*{title}*\n{body}"}}
+          for title, body in sections],
+    ]
 
 
 def shop_blocks(uid: str, note: str = "") -> list[dict[str, Any]]:
     pet = get(uid)
-    blocks: list[dict[str, Any]] = [{"type": "header", "text": {"type": "plain_text", "text": "🛍️  펫 상점"}},
+    blocks: list[dict[str, Any]] = [{"type": "header", "text": {"type": "plain_text", "text": "🛍️ 펫 상점"}},
                                     {"type": "section", "text": {"type": "mrkdwn", "text": (note + "\n\n" if note else "") +
-                                        f"*🪙  보유 코인  {pet.get('coins', 0)}*\n사면 바로 입혀 줘요 (최대 {MAX_WORN}개까지 착용)"}}]
+                                        f"*보유 코인 · {pet.get('coins', 0)}*\n구매하면 바로 입혀 줘요. 최대 {MAX_WORN}개까지 착용할 수 있어요."}}]
     for item, (icon, name, cost) in SHOP.items():
         owned, worn = item in pet.get("items", []), item in pet.get("worn", [])
-        label, aid = (("벗기" if worn else "입히기"), f"shop_wear_{item}") if owned else (f"구매  {cost}🪙", f"shop_buy_{item}")
-        state = "  ✅ 착용 중" if worn else "  👜 보유" if owned else ""
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"{icon}  *{name}*   {cost}🪙{state}"},
+        label, aid = (("벗기" if worn else "입히기"), f"shop_wear_{item}") if owned else (f"구매 · {cost}코인", f"shop_buy_{item}")
+        state = " · ✅ 착용 중" if worn else " · 보유" if owned else ""
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"{icon} *{name}*\n{cost}코인{state}"},
                        "accessory": {"type": "button", "action_id": aid, "text": {"type": "plain_text", "text": label}}})
     blocks.append(back_row())
     return blocks
@@ -698,13 +712,16 @@ def shop_blocks(uid: str, note: str = "") -> list[dict[str, Any]]:
 def dex_blocks(uid: str) -> list[dict[str, Any]]:
     pet = get(uid)
     stats, got = pet.get("stats", {}), pet.get("badges", [])
-    lines = []
+    blocks = [
+        {"type": "header", "text": {"type": "plain_text", "text": "📖 펫 도감"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text":
+            f"*업적 {len(got)} / {len(BADGES)} 달성*\n업적을 달성할 때마다 코인 +{BADGE_COINS}"}},
+    ]
     for b, (icon, name, desc, key, need) in BADGES.items():
         have = min(stats.get(key, 0), need)
-        lines.append(f"✅  {icon} *{name}*   {desc}" if b in got else f"🔒  {icon} *{name}*   {desc}   ({have} / {need})")
-    return [{"type": "header", "text": {"type": "plain_text", "text": "📖  펫 도감"}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": f"*업적  {len(got)} / {len(BADGES)}*   (달성할 때마다 🪙 {BADGE_COINS})\n\n" + "\n".join(lines)}},
-            {"type": "actions", "elements": [{"type": "button", "action_id": "pet_card", "text": {"type": "plain_text", "text": "🐣 내 펫 보기"}}]}]
+        state = "✅ 달성" if b in got else f"🔒 {have} / {need}"
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"{icon} *{name}* · {state}\n{desc}"}})
+    return [*blocks, back_row()]
 
 
 def rps_blocks(note: str = "", left: int | None = None) -> list[dict[str, Any]]:
@@ -720,14 +737,22 @@ def rps_blocks(note: str = "", left: int | None = None) -> list[dict[str, Any]]:
 
 
 def checkin_blocks(day: date | None = None) -> list[dict[str, Any]]:
-    """매일 아침 올라가는 출석체크 메시지."""
+    """출석 버튼을 먼저 보여 주고, 출석자 명단은 20명씩 나눈다."""
     day = day or today()
     rows = checked_in(day)
-    who = "   ".join(f"<@{u}> 🔥{n}" if n > 1 else f"<@{u}>" for u, n in rows) or "아직 아무도 없어요. 첫 번째로 눌러 보세요!"
-    return [{"type": "header", "text": {"type": "plain_text", "text": "🌅  오늘의 출석체크"}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": f"버튼을 누르면 내 펫이 반겨 줘요 🐣\n연속으로 출석하면 XP 가 늘어요!\n\n*출석  {len(rows)}명*\n{who}"}},
-            {"type": "actions", "elements": [{"type": "button", "action_id": "daily_checkin", "style": "primary",
-                                              "text": {"type": "plain_text", "text": "🌅 출석하기"}}]}]
+    blocks = [
+        {"type": "header", "text": {"type": "plain_text", "text": "🌅 오늘의 출석체크"}},
+        {"type": "section", "text": {"type": "mrkdwn", "text":
+            f"*오늘 출석 {len(rows)}명*\n출석하고 펫에게 XP를 선물해요. 연속 출석하면 보상이 늘어요!"}},
+        {"type": "actions", "elements": [{"type": "button", "action_id": "daily_checkin", "style": "primary",
+                                          "text": {"type": "plain_text", "text": "🌅 출석하기"}}]},
+    ]
+    for start in range(0, len(rows), 20):
+        who = "\n".join(f"• <@{u}>" + (f" · 🔥 연속 {n}일" if n > 1 else "") for u, n in rows[start:start + 20])
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": who}})
+    if not rows:
+        blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "아직 출석한 사람이 없어요. 첫 번째로 출석해 보세요!"}]})
+    return blocks
 
 
 MEDALS = ["🥇", "🥈", "🥉", "4️⃣", "5️⃣"]
@@ -738,12 +763,12 @@ def ranking_blocks(day: date | None = None) -> list[dict[str, Any]]:
     if not rows:
         return [{"type": "section", "text": {"type": "mrkdwn", "text": "아직 펫이 없어요. `/펫`으로 알을 받아 가세요 🥚"}}]
     pets = dict(_load())
-    week = [f"{m} {emoji(pets[u])} *{pets[u]['name'] or stage_name(pets[u])}* · <@{u}> · 이번 주 {xp} XP"
+    week = [f"{m} {emoji(pets[u])} *{pets[u]['name'] or stage_name(pets[u])}* · <@{u}>\n이번 주 *{xp} XP*"
             for m, (u, xp) in zip(MEDALS, weekly_ranking(day))]
-    total = [f"{m} {emoji(p)} *{p['name'] or stage_name(p)}* · <@{uid}> · {p['xp']} XP" for m, (uid, p) in zip(MEDALS, rows)]
+    total = [f"{m} {emoji(p)} *{p['name'] or stage_name(p)}* · <@{uid}>\n누적 *{p['xp']} XP*" for m, (uid, p) in zip(MEDALS, rows)]
     return [{"type": "header", "text": {"type": "plain_text", "text": "🏆 펫 순위"}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": "*이번 주 MVP*\n" + ("\n".join(week) or "아직 아무도 없어요")}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": "*누적*\n" + "\n".join(total)}}]
+            {"type": "section", "text": {"type": "mrkdwn", "text": "*이번 주 MVP*\n" + ("\n\n".join(week) or "이번 주에 얻은 XP가 아직 없어요")}},
+            {"type": "section", "text": {"type": "mrkdwn", "text": "*누적 순위*\n" + "\n\n".join(total)}}]
 
 
 def team_blocks(day: date | None = None) -> list[dict[str, Any]]:
@@ -752,11 +777,13 @@ def team_blocks(day: date | None = None) -> list[dict[str, Any]]:
     _, icon, name = TEAM_STAGES[idx]
     if idx + 1 < len(TEAM_STAGES):
         need = TEAM_STAGES[idx + 1][0]
-        grow = f"{_bar(team['xp'] - TEAM_STAGES[idx][0], need - TEAM_STAGES[idx][0], 10)}  {team['xp']}/{need} XP → 다음은 {TEAM_STAGES[idx + 1][1]}"
+        grow = (f"*{team['xp']} / {need} XP*\n"
+                f"{_bar(team['xp'] - TEAM_STAGES[idx][0], need - TEAM_STAGES[idx][0], 10)}\n"
+                f"다음 성장 · {TEAM_STAGES[idx + 1][1]}까지 {need - team['xp']} XP")
     else:
         grow = f"✨ 다 컸어요! (누적 {team['xp']} XP)"
     week = weekly_ranking(day, 3)
     mvp = "\n".join(f"{m} <@{u}> · {xp} XP" for m, (u, xp) in zip(MEDALS, week)) or "아직 아무도 없어요"
     return [{"type": "header", "text": {"type": "plain_text", "text": f"{icon} 우리 팀 펫 ({name})"}},
-            {"type": "section", "text": {"type": "mrkdwn", "text": f"*성장*  {grow}\n모두가 얻는 XP가 이 아이에게 모여요. 같이 키워요!"}},
+            {"type": "section", "text": {"type": "mrkdwn", "text": f"{grow}\n\n모두가 얻는 XP가 팀 펫에게 모여요."}},
             {"type": "section", "text": {"type": "mrkdwn", "text": f"*이번 주 MVP*\n{mvp}"}}]

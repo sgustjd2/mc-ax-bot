@@ -328,7 +328,7 @@ class PetTest(BotTestCase):
         self.assertIn(first, pet.ANIMALS)
         self.assertEqual(first, pet.emoji(pet.get("OLD")))
         # 부화 알림
-        self.assertIn("🦊 가 태어났어요", handlers.feed_note({"gained": 15, "hatched": "🦊", "evolved": "아기", "pet": pet.get("U1")}, "x")[0]["elements"][0]["text"])
+        self.assertIn("🦊 가 태어났어요", handlers.feed_note({"gained": 15, "hatched": "🦊", "evolved": "아기", "pet": pet.get("U1")}, "x")[0]["text"]["text"])
 
     @mock.patch.object(core, "open_view")
     @mock.patch.object(core, "respond")

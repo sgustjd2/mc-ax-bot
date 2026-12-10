@@ -29,7 +29,7 @@ def coffee_view(url: str, users: list[str], channel: str = "") -> dict[str, Any]
         element["initial_users"] = users[:COFFEE_MAX]
     return {"type": "modal", "callback_id": "matzip_coffee", "private_metadata": json.dumps({"url": url, "channel": channel}),
             "title": {"type": "plain_text", "text": "☕ 커피 뽑기"},
-            "submit": {"type": "plain_text", "text": "돌리기!"}, "close": {"type": "plain_text", "text": "취소"},
+            "submit": {"type": "plain_text", "text": "커피 뽑기"}, "close": {"type": "plain_text", "text": "취소"},
             "blocks": [{"type": "input", "block_id": "who", "element": element,
                         "label": {"type": "plain_text", "text": "같이 마실 사람 (2명 이상)"},
                         "hint": {"type": "plain_text", "text": "워크스페이스 사람 중에서 골라요. 뽑힌 한 명이 쏩니다!"}}]}
@@ -49,8 +49,9 @@ def after_coffee(users: list[str], url: str, starter: str, channel: str = "") ->
     results = {u: pet.award(u, "coffee") for u in users}
     paid = pet.award(winner, "coffee_win")  # 커피를 쏜 사람의 펫에게 선행 보상
     pet.set_coffee_exempt(users, winner)
-    who = "  ·  ".join(("👑 " if u == winner else "") + f"<@{u}>" for u in users)
-    notes = [f"💝 선행 보상  <@{winner}> 펫 +{paid['gained']} XP  ·  🛡️ 같은 멤버로 다음에 돌리면 면제"]
+    who = "\n".join(f"• <@{u}>" + (" · ☕ 오늘 쏘는 사람" if u == winner else "") for u in users)
+    notes = [f"💝 *펫 선행 보상 +{paid['gained']} XP*" if paid['gained'] else "💝 오늘 받을 수 있는 커피 선행 XP를 모두 받았어요.",
+             "🛡️ 다음 뽑기 면제 · 같은 멤버로 돌리면 이번에 쏜 사람은 쉬어요."]
     if saved:
         notes.insert(0, f"🛡️ <@{saved}>님은 지난번에 쏴서 이번엔 면제예요!")
     grown = [f"{pet.emoji(r['pet'])} <@{u}> 펫이 *{r['evolved']}*(으)로 자랐어요" for u, r in {**results, winner: paid}.items() if r["evolved"]]
@@ -58,10 +59,10 @@ def after_coffee(users: list[str], url: str, starter: str, channel: str = "") ->
     final_text = f"☕ 오늘 커피는 <@{winner}>님이 쏩니다!"
     head = lambda t: {"type": "header", "text": {"type": "plain_text", "text": t, "emoji": True}}
     final = [head("🎉 커피 당첨!"),
-             {"type": "section", "text": {"type": "mrkdwn", "text": f"☕  *<@{winner}>*  님이 오늘 커피를 쏩니다"}},
+             {"type": "section", "text": {"type": "mrkdwn", "text": f"☕ *<@{winner}>님이 오늘 커피를 쏩니다!*"}},
+             {"type": "section", "text": {"type": "mrkdwn", "text": "\n".join(notes)}},
              {"type": "divider"},
-             {"type": "context", "elements": [{"type": "mrkdwn", "text": f"👥 후보 {len(users)}명   {who}"}]},
-             {"type": "context", "elements": [{"type": "mrkdwn", "text": n} for n in notes]},
+             {"type": "section", "text": {"type": "mrkdwn", "text": f"*👥 참가자 {len(users)}명*\n{who}"}},
              {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🎲 <@{starter}>님이 돌렸어요  ·  다시 하려면 `/커피`"}]}]
     spin = lambda: [head("☕ 커피 가챠"),
                     {"type": "section", "text": {"type": "mrkdwn", "text":
