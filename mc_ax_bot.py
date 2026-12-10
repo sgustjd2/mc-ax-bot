@@ -1,10 +1,10 @@
 """회사 주변 맛집 Slack 봇 (/맛집, /맛집추가, /뽑기, 분류 명령). Socket Mode로 받는 상시 실행 프로세스.
 
-launchd(local.hermes.matzip-bot)가 띄운다. 공개 주소 없이 Slack과 웹소켓으로 연결한다.
+launchd(local.hermes.mc-ax-bot)가 띄운다. 공개 주소 없이 Slack과 웹소켓으로 연결한다.
 맛집은 data/places.json 한 파일에 두고 누구나 추가·수정·삭제한다(마지막 수정자 기록).
 가게 위치는 카카오 로컬 API, 도보 시간·거리는 OSRM(OpenStreetMap 도보 경로)으로 회사에서 계산한다.
 
-    .venv/bin/python matzip_bot.py
+    .venv/bin/python mc_ax_bot.py
 """
 from __future__ import annotations
 
@@ -30,13 +30,13 @@ import pet
 
 ROOT = Path(__file__).resolve().parent
 DATA_PATH = ROOT / "data" / "places.json"
-SERVICE = "local.hermes.matzip-bot"
+SERVICE = "local.hermes.mc-ax-bot"
 KST = timezone(timedelta(hours=9))
 # 회사 위치·채널 ID는 저장소에 올리지 않는 config.local.json에서 읽는다(없으면 config.example.json의 예시 값)
 _config_path = ROOT / "config.local.json"
 CONFIG = json.loads((_config_path if _config_path.exists() else ROOT / "config.example.json").read_text(encoding="utf-8"))
 OFFICE = CONFIG["office"]  # {"name", "lat", "lon"}
-USER_AGENT = "hermes-matzip-bot/1.0"
+USER_AGENT = "hermes-mc-ax-bot/1.0"
 SEARCH_RADIUS_M = 3000  # 카카오 검색 범위(회사 기준)
 MAX_RESULTS = 12  # 한 번에 보여 줄 맛집 수 (카드 2블록씩, Block Kit 50블록 한도)
 

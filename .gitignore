@@ -6,7 +6,7 @@ __pycache__/
 
 # 사내 정보 — 올리지 않는다
 config.local.json
-local.hermes.matzip-bot.plist
+local.hermes.mc-ax-bot.plist
 data/
 logs/
 .env
