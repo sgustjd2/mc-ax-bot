@@ -1,6 +1,6 @@
 """단체 주문 취합, 펫 낚시·도감, 생일 축하·신규 안내, 오후 3시 넛지, 밸런스 게임, 선착순 럭키 드롭."""
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 from app import core
@@ -124,13 +124,52 @@ class FunPackTest(BotTestCase):
         self.assertIn("2등", drop.claim(did, "U2", now + timedelta(seconds=3.0)))
         self.assertIn("3등", drop.claim(did, "U3", now + timedelta(seconds=4.0)))
         self.assertIn("마감", drop.claim(did, "U4", now + timedelta(seconds=5.0)))
+        done = drop.drop_blocks(drop.load()["drops"][did])  # 끝난 상자는 한 줄로 접힌다
+        self.assertEqual([b["type"] for b in done], ["context"])
+        self.assertIn("<@U3>", json.dumps(done))
         self.assertEqual(pet.get("U1")["coins"], 17)  # +15 보너스 + award(3 XP → +2코인)
         self.assertEqual(pet.get("U2")["coins"], 11)  # +10 보너스 + award(2 XP → +1코인)
         self.assertEqual(pet.get("U3")["coins"], 6)   # +5 보너스 + award(1 XP → +1코인)
-        # 평일 자동 드롭 스케줄 검증 (점심 투표·3시 넛지 시간 회피)
-        h, m = drop.scheduled_time(now.date())
-        self.assertFalse((10, 55) <= (h, m) <= (11, 25))
-        self.assertFalse((14, 55) <= (h, m) <= (15, 10))
+
+    @mock.patch.object(core, "slack_api", return_value={"ts": "51.1"})
+    def test_lucky_drop_three_random_times_a_day(self, api):
+        def at(h, m, day=14):
+            return datetime(2026, 12, day, h, m, tzinfo=core.KST)
+
+        def opened():
+            return sum(c.args[0] == "chat.postMessage" for c in api.call_args_list)
+
+        # 어느 날이든 9~17시 안에 3번, 서로 안 겹치고 3시 스트레칭은 피한다
+        for n in range(60):
+            times = drop.scheduled_times(date(2027, 1, 1) + timedelta(days=n))
+            minutes = [h * 60 + m for h, m in times]
+            self.assertEqual(len(times), 3)
+            self.assertTrue(9 * 60 <= minutes[0] and minutes[-1] + drop.DURATION_MIN <= 17 * 60)
+            self.assertTrue(all(b - a >= 60 for a, b in zip(minutes, minutes[1:])))
+            self.assertFalse(any((14, 55) <= t <= (15, 10) for t in times))
+        polls.save_lunch({"channel": "C1"})
+        times = drop.scheduled_times(at(0, 0).date())
+        drop.tick(at(8, 59))
+        self.assertEqual(opened(), 0)
+        for i, (h, m) in enumerate(times, 1):
+            drop.tick(at(h, m))
+            drop.tick(at(h, m) + timedelta(seconds=30))
+            self.assertEqual(opened(), i)
+            drop.tick(at(h, m) + timedelta(minutes=drop.DURATION_MIN))  # 마감
+        drop.tick(at(16, 59))
+        self.assertEqual(opened(), 3)
+        # 늦게 켜져서 두 번을 놓쳤으면 하나만 올린다
+        api.reset_mock()
+        h, m = drop.scheduled_times(at(0, 0, day=15).date())[1]
+        drop.tick(at(h, m, day=15))
+        drop.tick(at(h, m, day=15) + timedelta(minutes=drop.DURATION_MIN))
+        drop.tick(at(h, m, day=15) + timedelta(minutes=drop.DURATION_MIN + 1))
+        self.assertEqual(opened(), 1)
+        # 17시 이후와 주말에는 안 올린다
+        api.reset_mock()
+        drop.tick(at(17, 0, day=16))
+        drop.tick(at(13, 0, day=19))
+        self.assertEqual(opened(), 0)
 
     @mock.patch.object(core, "respond")
     @mock.patch.object(core, "slack_api", return_value={"ts": "60.1"})
