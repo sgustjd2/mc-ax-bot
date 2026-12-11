@@ -36,7 +36,13 @@
         "command": "/점심",
         "description": "오늘 점심 같이 갈 곳 투표 (mc-ax)",
         "should_escape": false,
-        "usage_hint": "여기 | 마감 | 끄기"
+        "usage_hint": "여기 | 마감"
+      },
+      {
+        "command": "/점심메뉴",
+        "description": "부른 사람만 멘션해서 점심 투표 열기 (mc-ax)",
+        "should_escape": true,
+        "usage_hint": "@민수 @영희 …"
       },
       {
         "command": "/펫",
