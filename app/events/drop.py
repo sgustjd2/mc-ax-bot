@@ -1,4 +1,4 @@
-"""⚡ 선착순 럭키 드롭: 평일 9~17시 랜덤 시각에 하루 3번 보물상자 등장, 선착순 3명 코인·XP 보상."""
+"""⚡ 선착순 럭키 드롭: 평일 9~17시 랜덤 시각에 하루 한 번 보물상자 등장, 선착순 3명 코인·XP 보상."""
 from __future__ import annotations
 
 import hashlib
@@ -17,9 +17,6 @@ _lock = threading.RLock()
 MAX_WINNERS = 3
 DURATION_MIN = 10
 MAX_MANUAL_PER_DAY = 2
-AUTO_PER_DAY = 3
-MIN_GAP_MIN = 60  # 일하는 데 방해되지 않게 자동 드롭끼리 최소 이만큼 띄운다
-AUTO_FROM, AUTO_UNTIL = 9 * 60, 17 * 60  # 평일 이 사이에 자동으로 떨어뜨린다 (자정부터 분)
 PRIZES = [(15, 3, "🥇"), (10, 2, "🥈"), (5, 1, "🥉")]  # (코인, XP, 메달)
 
 
@@ -38,24 +35,12 @@ def save(data: dict[str, Any]) -> None:
     tmp.replace(DROP_PATH)
 
 
-def scheduled_times(d: date) -> list[tuple[int, int]]:
-    """날짜마다 결정론적으로 정해지는 랜덤 시각들. 9~17시를 셋으로 나눠 구간마다 하나씩 뽑고,
-    다음 것과 1시간 이상 벌어지게 한다(3시 스트레칭 시간은 제외)."""
-    span = (AUTO_UNTIL - AUTO_FROM) // AUTO_PER_DAY
-    times = []
-    for i in range(AUTO_PER_DAY):
-        start = AUTO_FROM + i * span
-        room = MIN_GAP_MIN if i < AUTO_PER_DAY - 1 else DURATION_MIN  # 마지막 것은 17시 전에 마감되기만 하면 된다
-        slots = [divmod(t, 60) for t in range(start, start + span - room + 1, 5)
-                 if not (14, 55) <= divmod(t, 60) <= (15, 10)]
-        idx = int(hashlib.md5(f"{d.isoformat()}:lucky_drop:{i}".encode()).hexdigest(), 16) % len(slots)
-        times.append(slots[idx])
-    return times
-
-
-def due_count(now: datetime) -> int:
-    """오늘 지금까지 시각이 지난 자동 드롭 수."""
-    return sum(t <= (now.hour, now.minute) for t in scheduled_times(now.date()))
+def scheduled_time(d: date) -> tuple[int, int]:
+    """날짜마다 결정론적으로 정해지는 랜덤 시각(9:00~16:50, 3시 스트레칭 시간대 제외). 10분 뒤 마감이라 17시 전에 끝난다."""
+    slots = [divmod(t, 60) for t in range(9 * 60, 17 * 60 - DURATION_MIN + 1, 5)
+             if not (14, 55) <= divmod(t, 60) <= (15, 10)]
+    idx = int(hashlib.md5(f"{d.isoformat()}:lucky_drop".encode()).hexdigest(), 16) % len(slots)
+    return slots[idx]
 
 
 def drop_blocks(drop: dict[str, Any]) -> list[dict[str, Any]]:
@@ -99,8 +84,8 @@ def start_drop(channel: str, now: datetime | None = None, *, auto: bool = False)
         })
         drop["ts"] = res["ts"]
         drops[did] = drop
-        if auto:  # 몇 번째 시각까지 처리했는지. 봇이 꺼져 있어 놓친 시각은 몰아서 올리지 않는다
-            data.setdefault("auto", {})[day_str] = due_count(now)
+        if auto:
+            data.setdefault("auto", {})[day_str] = did
         save(data)
     core.log(f"럭키 드롭 열림 {did} (auto={auto}) in {channel}")
     return "⚡ 채널에 보물상자를 떨어뜨렸어요!"
@@ -168,18 +153,19 @@ def tick(now: datetime) -> None:
         except Exception as exc:
             core.log(f"럭키 드롭 마감 갱신 실패: {exc}")
 
-    # 2. 평일 랜덤 시각 자동 드롭 (1일 3회)
-    if now.weekday() >= 5 or now.hour * 60 + now.minute >= AUTO_UNTIL:
+    # 2. 평일 랜덤 시각 자동 드롭 (1일 1회)
+    if now.weekday() >= 5 or now.hour >= 17:
         return
     target = polls.load_lunch().get("channel") or core.CONFIG.get("coffee_channel", "")
     if not target:
         return
-    with _lock:
-        done = load().get("auto", {}).get(day_str, 0)
-    if isinstance(done, str):  # 하루 한 번이던 때의 기록(드롭 id)
-        done = 1
-    if due_count(now) <= done:
+    at = scheduled_time(now.date())
+    if (now.hour, now.minute) < at:
         return
+    with _lock:
+        data = load()
+        if day_str in data.get("auto", {}):
+            return
     try:
         start_drop(target, now, auto=True)
     except Exception as exc:
