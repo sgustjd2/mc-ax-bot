@@ -1,6 +1,6 @@
 """단체 주문 취합, 펫 낚시·도감, 생일 축하·신규 안내, 오후 3시 넛지, 밸런스 게임, 선착순 럭키 드롭."""
 import json
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from unittest import mock
 
 from app import core
@@ -124,13 +124,28 @@ class FunPackTest(BotTestCase):
         self.assertIn("2등", drop.claim(did, "U2", now + timedelta(seconds=3.0)))
         self.assertIn("3등", drop.claim(did, "U3", now + timedelta(seconds=4.0)))
         self.assertIn("마감", drop.claim(did, "U4", now + timedelta(seconds=5.0)))
+        done = drop.drop_blocks(drop.load()["drops"][did])  # 끝난 상자는 한 줄로 접힌다
+        self.assertEqual([b["type"] for b in done], ["context"])
+        self.assertIn("<@U3>", json.dumps(done))
         self.assertEqual(pet.get("U1")["coins"], 17)  # +15 보너스 + award(3 XP → +2코인)
         self.assertEqual(pet.get("U2")["coins"], 11)  # +10 보너스 + award(2 XP → +1코인)
         self.assertEqual(pet.get("U3")["coins"], 6)   # +5 보너스 + award(1 XP → +1코인)
-        # 평일 자동 드롭 스케줄 검증 (점심 투표·3시 넛지 시간 회피)
-        h, m = drop.scheduled_time(now.date())
-        self.assertFalse((10, 55) <= (h, m) <= (11, 25))
-        self.assertFalse((14, 55) <= (h, m) <= (15, 10))
+
+    @mock.patch.object(core, "slack_api", return_value={"ts": "51.1"})
+    def test_lucky_drop_once_a_day_between_9_and_17(self, api):
+        for n in range(60):  # 어느 날이든 9~17시 안에 끝나고 3시 스트레칭은 피한다
+            h, m = drop.scheduled_time(date(2027, 1, 1) + timedelta(days=n))
+            self.assertTrue(9 * 60 <= h * 60 + m <= 17 * 60 - drop.DURATION_MIN)
+            self.assertFalse((14, 55) <= (h, m) <= (15, 10))
+        polls.save_lunch({"channel": "C1"})
+        h, m = drop.scheduled_time(date(2026, 12, 14))
+        at = datetime(2026, 12, 14, h, m, tzinfo=core.KST)
+        drop.tick(at - timedelta(minutes=1))
+        self.assertFalse(api.called)
+        drop.tick(at)
+        drop.tick(at + timedelta(minutes=drop.DURATION_MIN))  # 마감
+        drop.tick(at + timedelta(minutes=drop.DURATION_MIN + 1))
+        self.assertEqual([c.args[0] for c in api.call_args_list], ["chat.postMessage", "chat.update"])
 
     @mock.patch.object(core, "respond")
     @mock.patch.object(core, "slack_api", return_value={"ts": "60.1"})

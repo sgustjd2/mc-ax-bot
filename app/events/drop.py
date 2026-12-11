@@ -1,4 +1,4 @@
-"""⚡ 선착순 럭키 드롭: 평일 랜덤 시각 보물상자 등장, 선착순 3명 코인·XP 보상."""
+"""⚡ 선착순 럭키 드롭: 평일 9~17시 랜덤 시각에 하루 한 번 보물상자 등장, 선착순 3명 코인·XP 보상."""
 from __future__ import annotations
 
 import hashlib
@@ -36,44 +36,24 @@ def save(data: dict[str, Any]) -> None:
 
 
 def scheduled_time(d: date) -> tuple[int, int]:
-    """날짜마다 결정론적으로 정해지는 랜덤 시각(10:15~16:30, 점심 투표·3시 스트레칭 시간대 제외)."""
-    slots = [
-        (h, m) for h in range(10, 17) for m in range(0, 60, 5)
-        if (10, 15) <= (h, m) <= (16, 30)
-        and not (10, 55) <= (h, m) <= (11, 25)
-        and not (14, 55) <= (h, m) <= (15, 10)
-    ]
+    """날짜마다 결정론적으로 정해지는 랜덤 시각(9:00~16:50, 3시 스트레칭 시간대 제외). 10분 뒤 마감이라 17시 전에 끝난다."""
+    slots = [divmod(t, 60) for t in range(9 * 60, 17 * 60 - DURATION_MIN + 1, 5)
+             if not (14, 55) <= divmod(t, 60) <= (15, 10)]
     idx = int(hashlib.md5(f"{d.isoformat()}:lucky_drop".encode()).hexdigest(), 16) % len(slots)
     return slots[idx]
 
 
 def drop_blocks(drop: dict[str, Any]) -> list[dict[str, Any]]:
-    closed = bool(drop.get("closed"))
+    """일하는 데 방해되지 않게 작게 올리고, 끝나면 한 줄로 접는다."""
     winners = drop.get("winners", [])
-    left = max(0, MAX_WINNERS - len(winners))
-    rows = []
-    for i, w in enumerate(winners):
-        coins, xp, medal = PRIZES[i]
-        sec = w.get("sec", 0)
-        rows.append(f"{medal} <@{w['uid']}>  ·  *+{coins}🪙 · +{xp} XP*  ({sec:.1f}초)")
-    winner_text = "\n".join(rows) if rows else "_아직 아무도 못 주웠어요! 지금 바로 눌러 보세요!_"
-    blocks: list[dict[str, Any]] = [
-        {"type": "header", "text": {"type": "plain_text",
-                                    "text": "🎁 선착순 럭키 드롭 · 종료!" if closed else "⚡ 선착순 럭키 드롭 등장!",
-                                    "emoji": True}},
-        {"type": "section", "text": {"type": "mrkdwn", "text":
-            ("보물상자가 모두 열렸어요!" if closed else
-             f"반짝이는 보물상자가 떨어졌어요! *선착순 {MAX_WINNERS}명*에게 코인과 펫 XP를 드려요.\n"
-             f"🥇 +15🪙 · 🥈 +10🪙 · 🥉 +5🪙  (남은 자리 *{left}명*)")}},
-        {"type": "section", "text": {"type": "mrkdwn", "text": f"*🏆 당첨자 ({len(winners)} / {MAX_WINNERS})*\n{winner_text}"}},
-    ]
-    if not closed:
-        blocks.append({"type": "actions", "elements": [
-            {"type": "button", "action_id": "drop_claim", "style": "primary", "value": drop["id"],
-             "text": {"type": "plain_text", "text": f"🎁 보물상자 줍기! ({left}자리 남음)"}}]})
-    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text":
-        "선착순 럭키 드롭 · 다음 드롭을 기대해 주세요!" if closed else f"{DURATION_MIN}분 뒤 자동 마감 · 1인 1회 참여"}]})
-    return blocks
+    names = "  ".join(f"{PRIZES[i][2]} <@{w['uid']}>" for i, w in enumerate(winners))
+    if drop.get("closed"):
+        return [{"type": "context", "elements": [{"type": "mrkdwn", "text":
+                 f"🎁 보물상자 마감 · {names or '아무도 못 주웠어요'}"}]}]
+    text = f"🎁 *보물상자* · 선착순 {MAX_WINNERS}명에게 코인·XP ({DURATION_MIN}분)" + (f"\n{names}" if names else "")
+    return [{"type": "section", "text": {"type": "mrkdwn", "text": text},
+             "accessory": {"type": "button", "action_id": "drop_claim", "value": drop["id"],
+                           "text": {"type": "plain_text", "text": f"줍기 ({MAX_WINNERS - len(winners)}자리)"}}}]
 
 
 def start_drop(channel: str, now: datetime | None = None, *, auto: bool = False) -> str:
@@ -99,7 +79,7 @@ def start_drop(channel: str, now: datetime | None = None, *, auto: bool = False)
             "winners": [], "closed": False, "ts": "",
         }
         res = core.slack_api("chat.postMessage", {
-            "channel": channel, "text": "⚡ 선착순 럭키 드롭 등장! 먼저 누른 3명에게 보너스 코인!",
+            "channel": channel, "text": "🎁 보물상자",
             "blocks": drop_blocks(drop), "unfurl_links": False,
         })
         drop["ts"] = res["ts"]
@@ -174,7 +154,7 @@ def tick(now: datetime) -> None:
             core.log(f"럭키 드롭 마감 갱신 실패: {exc}")
 
     # 2. 평일 랜덤 시각 자동 드롭 (1일 1회)
-    if now.weekday() >= 5 or (now.hour, now.minute) >= (17, 30):
+    if now.weekday() >= 5 or now.hour >= 17:
         return
     target = polls.load_lunch().get("channel") or core.CONFIG.get("coffee_channel", "")
     if not target:
