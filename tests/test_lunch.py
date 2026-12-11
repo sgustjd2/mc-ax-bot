@@ -37,6 +37,18 @@ class LunchTest(BotTestCase):
         self.assertIsNone(polls.close_lunch())
         self.assertIn("✅ 오늘 점심은", polls.lunch_blocks(closed)[0])
 
+    def test_lunch_candidates_skip_hotel_chicken_meat(self):
+        def made(name, category, kind=""):
+            return {"name": name, "category": category, "kakao_category": f"음식점 > {kind}" if kind else ""}
+
+        for p in (made("국밥집", "한식", "한식 > 국밥"), made("화덕피자", "양식", "양식 > 피자"),
+                  made("연어덮밥", "한식", "한식 > 해물,생선 > 회 > 연어체인")):
+            self.assertTrue(polls.good_for_lunch(p), p["name"])
+        for p in (made("예시호텔 일식당", "일식"), made("패밀리아", "기타", "뷔페"), made("바삭집", "패스트푸드", "치킨"),
+                  made("배달피자", "양식", "양식 > 피자 > 배달체인"), made("삼겹집", "고기·구이"),
+                  made("바다횟집", "한식", "한식 > 해물,생선 > 회"), made("맥주집", "술집")):
+            self.assertFalse(polls.good_for_lunch(p), p["name"])
+
     @mock.patch.object(core, "slack_api", return_value={"ts": "1.1"})
     def test_lunch_tick(self, api):
         kst = core.KST

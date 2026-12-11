@@ -18,6 +18,9 @@ LUNCH_PATH = core.ROOT / "data" / "lunch.json"
 LUNCH_CLOSE = (11, 20)  # 이 시각에 마감하고 가장 많이 고른 곳을 정한다
 LUNCH_CANDIDATES = 3
 LUNCH_RECENT = 12       # 최근 후보로 올린 곳은 한동안 뺀다
+# 점심 후보에서 빼는 곳: 호텔·뷔페, 치킨·배달 피자, 고깃집·술안주 위주
+LUNCH_SKIP_CATEGORIES = picker.PICK_SKIP | {"고기·구이"}
+LUNCH_SKIP_WORDS = ("호텔", "뷔페", "치킨", "> 피자 >", "> 장어", "소주", "빈대떡")  # 이름·카카오 분류에 들어 있으면 뺀다
 
 
 # ── 점심 같이 가요 ───────────────────────────────────────────────
@@ -36,9 +39,17 @@ def save_lunch(state: dict[str, Any]) -> None:
     tmp.replace(LUNCH_PATH)
 
 
+def good_for_lunch(p: dict[str, Any]) -> bool:
+    """점심 투표 후보로 올릴 만한 곳인지. 맛집 목록·검색에는 그대로 나온다."""
+    kind = p.get("kakao_category") or ""
+    text = f"{p['name']} {kind}"
+    return p.get("category") not in LUNCH_SKIP_CATEGORIES and not kind.endswith("> 회") \
+        and not any(word in text for word in LUNCH_SKIP_WORDS)
+
+
 def pick_candidates(recent: list[str]) -> list[dict[str, Any]]:
-    """도보 10분 안 식사 맛집 중 최근에 안 나온 곳을, 분류가 겹치지 않게 먼저 뽑는다."""
-    found = [p for p in finder.search("도보 10분")[1] if p.get("category") not in picker.PICK_SKIP]
+    """도보 10분 안 점심 먹을 만한 곳 중 최근에 안 나온 곳을, 분류가 겹치지 않게 먼저 뽑는다."""
+    found = [p for p in finder.search("도보 10분")[1] if good_for_lunch(p)]
     pool = [p for p in found if p["id"] not in recent] or found
     random.shuffle(pool)
     chosen: list[dict[str, Any]] = []
