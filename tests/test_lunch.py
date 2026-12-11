@@ -4,6 +4,7 @@ from datetime import datetime
 from unittest import mock
 
 from app import core
+from app import router
 from app.lunch import polls
 from app.pet import logic as pet
 from tests.helpers import BotTestCase
@@ -40,12 +41,9 @@ class LunchTest(BotTestCase):
     def test_lunch_tick(self, api):
         kst = core.KST
         polls.save_lunch({"channel": "C1"})
-        polls.lunch_tick(datetime(2026, 12, 12, 11, 5, tzinfo=kst))  # 토요일
-        self.assertFalse(api.called)
-        polls.lunch_tick(datetime(2026, 12, 9, 10, 50, tzinfo=kst))  # 너무 이름
-        self.assertFalse(api.called)
         polls.lunch_tick(datetime(2026, 12, 9, 11, 0, tzinfo=kst))
-        self.assertEqual(api.call_args.args[0], "chat.postMessage")
+        self.assertFalse(api.called)  # 투표를 자동으로 열지는 않는다
+        polls.open_lunch("C1", datetime(2026, 12, 9, 11, 0, tzinfo=kst))
         self.assertEqual(polls.load_lunch()["today"]["close_at"], datetime(2026, 12, 9, 11, 20, tzinfo=kst).isoformat())
         polls.lunch_tick(datetime(2026, 12, 9, 11, 15, tzinfo=kst))
         self.assertFalse(polls.load_lunch()["today"]["closed"])
@@ -58,10 +56,56 @@ class LunchTest(BotTestCase):
         self.assertFalse(polls.load_lunch()["today"]["closed"])
         polls.lunch_tick(datetime(2026, 12, 10, 14, 11, tzinfo=kst))
         self.assertTrue(polls.load_lunch()["today"]["closed"])
-        # 올리기에 실패하면 그날은 다시 시도하지 않는다
+
+    @mock.patch.object(core, "respond")
+    @mock.patch.object(core, "slack_api", return_value={"ts": "1.1"})
+    def test_lunch_menu_mentions_invited(self, api, respond):
+        def run(command, text, channel="C2"):
+            router.on_command({"command": command, "text": text, "channel_id": channel,
+                               "user_id": "U9", "response_url": "http://r"})
+
         polls.save_lunch({"channel": "C1"})
-        api.side_effect = RuntimeError("not_in_channel")
-        api.reset_mock()
-        polls.lunch_tick(datetime(2026, 12, 11, 11, 5, tzinfo=kst))
-        polls.lunch_tick(datetime(2026, 12, 11, 11, 6, tzinfo=kst))
+        run("/점심메뉴", "")
+        self.assertFalse(api.called)  # 사람을 안 적으면 아무것도 안 올린다
+        self.assertIn("/점심메뉴 @이름", respond.call_args.args[1])
+        run("/점심메뉴", "<@U1|a> <@U2|b>")
         self.assertEqual(api.call_count, 1)
+        method, body = api.call_args.args
+        self.assertEqual((method, body["channel"]), ("chat.postMessage", "C1"))
+        self.assertIn("<@U1> <@U2>", body["text"])
+        self.assertIn("<@U1> <@U2>", json.dumps(body["blocks"]))
+        poll = polls.load_lunch()["today"]
+        polls.lunch_vote(poll["date"], poll["candidates"][0], "U7")  # 안 부른 사람도 투표는 할 수 있다
+        self.assertIn("<@U1> <@U2>", json.dumps(polls.lunch_blocks(polls.load_lunch()["today"])[1]))
+        api.reset_mock()
+        run("/점심메뉴", "<@U3|c>")  # 이미 열려 있으면 스레드에서 새 사람을 부른다
+        reply = api.call_args_list[0].args[1]
+        self.assertEqual((reply["channel"], reply["thread_ts"]), ("C1", "1.1"))
+        self.assertIn("<@U3>", reply["text"])
+        self.assertNotIn("<@U1>", reply["text"])
+        self.assertEqual(api.call_args.args[0], "chat.update")
+        self.assertEqual(polls.load_lunch()["today"]["invited"], ["U1", "U2", "U3"])
+        polls.close_lunch()
+        api.reset_mock()
+        run("/점심메뉴", "<@U1|a>")
+        self.assertFalse(api.called)
+        self.assertIn("마감", respond.call_args.args[1])
+        run("/점심", "끄기")
+        self.assertEqual(polls.load_lunch()["channel"], "C1")  # 다른 자동 알림이 쓰는 기본 채널은 남는다
+
+    @mock.patch.object(core, "respond")
+    @mock.patch.object(core, "slack_api")
+    def test_lunch_menu_falls_back_to_current_channel(self, api, respond):
+        def only_here(method, body):
+            if body["channel"] == "C1":
+                raise RuntimeError("not_in_channel")
+            return {"ts": "2.2"}
+
+        api.side_effect = only_here
+        polls.save_lunch({"channel": "C1"})
+        polls.on_menu_command({"channel_id": "C2"}, ["U1"], "http://r")
+        self.assertEqual(polls.load_lunch()["today"]["channel"], "C2")
+
+
+if __name__ == "__main__":
+    unittest.main()

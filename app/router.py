@@ -29,7 +29,8 @@ from app.wellness import nudge as wellness
 
 HELP_SECTIONS = [
     ("🍽️ 점심 · 커피",
-     "• `/점심` — 지금 점심 투표 열기 _(자동 투표: 평일 11:00 시작 · 11:20 마감)_\n"
+     "• `/점심메뉴 @이름 @이름` — 부른 사람만 멘션해서 점심 투표 열기\n"
+     "• `/점심` — 멘션 없이 지금 점심 투표 열기 _(11:20 마감, 늦게 열면 10분 뒤)_\n"
      "• `/커피` — 같이 마실 사람을 고르고 커피 뽑기\n"
      "• `/커피 주문 [제목]` — 커피·간식 단체 주문 취합판 열기"),
     ("🎲 채널 이벤트 · 건강 넛지",
@@ -52,7 +53,7 @@ HELP_SECTIONS = [
      "• 검색 조건 — `도보 5분` · `500m` · `1만원` · `포장` · `별점4` · `별점순`\n"
      "  예: `/맛집 도보 7분 포장 별점4` _(목록 아래 메뉴에서 수정·삭제·공유 가능)_"),
     ("⚙️ 채널 설정 · 공지",
-     "• `/점심 여기` — 이 채널에 자동 점심 투표 설정 (`끄기`, `마감`)\n"
+     "• `/점심 여기` — 점심 투표·자동 알림을 올릴 채널 설정  /  `/점심 마감` — 지금 마감\n"
      "• `/펫 공지여기` — 이 채널을 패치노트·도움말 전용 채널로 지정\n"
      "• `/펫 패치노트` — 최신 패치노트 올리기  /  `/펫 도움말올리기` — 도움말 갱신\n"
      "  _(먼저 `/invite @mc-ax`로 봇을 채널에 초대해 주세요)_"),
@@ -85,6 +86,8 @@ def on_command(payload: dict[str, Any]) -> None:
             core.open_view(payload["trigger_id"], forms.place_view(None, {"url": url}))
         elif command == "/점심":
             polls.on_lunch_command(payload, arg, url)
+        elif command == "/점심메뉴":
+            polls.on_menu_command(payload, list(dict.fromkeys(roulette.MENTION.findall(arg))), url)
         elif command == "/펫":
             if arg == "공지여기":
                 core.respond(url, notice.set_channel(payload.get("channel_id", ""), help_blocks()))
@@ -365,5 +368,5 @@ def main() -> None:
     client = SocketModeClient(app_token=app_token)
     client.socket_mode_request_listeners.append(on_request)
     client.connect()
-    core.log(f"Slack 명령 수신 대기 중 (/맛집, /맛집추가, /뽑기, /점심, /펫, /커피, 분류 명령) · 맛집 {len(store.load_places())}곳")
+    core.log(f"Slack 명령 수신 대기 중 (/맛집, /맛집추가, /뽑기, /점심, /점심메뉴, /펫, /커피, 분류 명령) · 맛집 {len(store.load_places())}곳")
     threading.Event().wait()

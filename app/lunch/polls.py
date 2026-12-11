@@ -15,7 +15,6 @@ from app.places import store
 from app.places import views
 
 LUNCH_PATH = core.ROOT / "data" / "lunch.json"
-LUNCH_OPEN = (11, 0)    # 평일 이 시각부터 채널에 점심 투표를 자동으로 올린다
 LUNCH_CLOSE = (11, 20)  # 이 시각에 마감하고 가장 많이 고른 곳을 정한다
 LUNCH_CANDIDATES = 3
 LUNCH_RECENT = 12       # 최근 후보로 올린 곳은 한동안 뺀다
@@ -51,6 +50,10 @@ def pick_candidates(recent: list[str]) -> list[dict[str, Any]]:
     return chosen
 
 
+def mentions(users: list[str]) -> str:
+    return " ".join(f"<@{u}>" for u in users)
+
+
 def lunch_blocks(poll: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
     places = {p["id"]: p for p in store.load_places()}
     cands = [places[i] for i in poll["candidates"] if i in places]
@@ -81,14 +84,18 @@ def lunch_blocks(poll: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
         who = votes.get(p["id"], [])
         blocks += [views.place_line(p), {"type": "context", "elements": [{"type": "mrkdwn", "text":
                    (f"투표 {len(who)}명 · " + ", ".join(f"<@{u}>" for u in who)) if who else "아직 투표가 없어요"}]}]
+    invited = mentions(poll.get("invited", []))
+    if invited:  # 투표할 때마다 메시지를 다시 그리므로 부른 사람 줄도 여기서 그린다
+        blocks.insert(1, {"type": "section", "text": {"type": "mrkdwn", "text": f"📣 {invited} 점심 같이 가요!"}})
     blocks.append({"type": "actions", "elements": [
         {"type": "button", "action_id": f"lunch_vote_{i}", "text": {"type": "plain_text",  # 같은 줄에서는 action_id가 달라야 한다
          "text": f"🙋 {p['name'][:24]} ({len(votes.get(p['id'], []))})"},
          "value": json.dumps({"d": poll["date"], "p": p["id"]})} for i, p in enumerate(cands)]})
-    return "🍽️ 오늘 점심 같이 가요!", blocks
+    return f"{invited} 🍽️ 오늘 점심 같이 가요!".strip(), blocks
 
 
-def open_lunch(channel: str, now: datetime | None = None) -> tuple[dict[str, Any], bool]:
+def open_lunch(channel: str, now: datetime | None = None,
+               invited: list[str] | None = None) -> tuple[dict[str, Any], bool]:
     """오늘 투표를 채널에 올린다. (투표, 새로 올렸는지). 이미 있으면 그걸 돌려준다.
     마감은 11:20, 늦게 직접 열었으면 열고 10분 뒤."""
     now = now or datetime.now(core.KST)
@@ -102,7 +109,8 @@ def open_lunch(channel: str, now: datetime | None = None) -> tuple[dict[str, Any
         close_at = max(now.replace(hour=LUNCH_CLOSE[0], minute=LUNCH_CLOSE[1], second=0, microsecond=0),
                        now + timedelta(minutes=10))
         poll = {"date": day, "channel": channel, "ts": "", "candidates": [c["id"] for c in cands], "votes": {},
-                "close_at": close_at.isoformat(), "closed": False, "winner": None, "evolved": []}
+                "close_at": close_at.isoformat(), "closed": False, "winner": None, "evolved": [],
+                "invited": invited or []}
         title, blocks = lunch_blocks(poll)
         poll["ts"] = core.slack_api("chat.postMessage", {"channel": channel, "text": title, "blocks": blocks,
                                                 "unfurl_links": False, "unfurl_media": False})["ts"]
@@ -156,22 +164,55 @@ def close_lunch() -> dict[str, Any] | None:
 
 
 def lunch_tick(now: datetime) -> None:
-    """30초마다: 평일 11:00에 올리고 11:20에 마감한다. 놓친 지난 투표는 정리한다."""
-    day = now.date().isoformat()
+    """30초마다: 마감 시각이 지난 투표를 닫는다. 놓친 지난 투표도 정리한다. 투표를 자동으로 열지는 않는다."""
+    with _lunch_lock:
+        poll = load_lunch().get("today")
+        if poll and not poll["closed"] and (poll["date"] < now.date().isoformat()
+                                            or now >= datetime.fromisoformat(poll["close_at"])):
+            close_lunch()
+
+
+def on_menu_command(payload: dict[str, Any], users: list[str], url: str) -> None:
+    """/점심메뉴 @이름 @이름: 그 사람들을 멘션해 기본 채널에 점심 투표를 올린다.
+    오늘 투표가 이미 열려 있으면 그 스레드에서 부른다."""
+    if not users:
+        core.respond(url, "같이 갈 사람을 적어 주세요 → `/점심메뉴 @이름 @이름`")
+        return
+    here = payload.get("channel_id", "")
     with _lunch_lock:
         state = load_lunch()
-        poll, hm = state.get("today"), (now.hour, now.minute)
-        if poll and not poll["closed"] and (poll["date"] < day or now >= datetime.fromisoformat(poll["close_at"])):
-            close_lunch()
-        elif now.weekday() < 5 and state.get("channel") and LUNCH_OPEN <= hm < LUNCH_CLOSE \
-                and (poll or {}).get("date") != day and state.get("failed") != day:
-            try:
-                open_lunch(state["channel"], now)
-            except Exception as exc:  # 채널에 초대 안 됨 등 — 오늘은 다시 시도하지 않는다
-                core.log(f"점심 투표 자동 올리기 실패: {exc}")
-                state = load_lunch()
-                state["failed"] = day
-                save_lunch(state)
+        poll = state.get("today")
+        if poll and poll["date"] != datetime.now(core.KST).date().isoformat():
+            poll = None
+        if poll and not poll["closed"]:
+            poll["invited"] = list(dict.fromkeys(poll.get("invited", []) + users))
+            save_lunch(state)
+    if poll and poll["closed"]:
+        core.respond(url, "오늘 점심 투표는 이미 마감됐어요.")
+        return
+    try:
+        if poll:
+            core.slack_api("chat.postMessage", {"channel": poll["channel"], "thread_ts": poll["ts"],
+                                                "text": f"{mentions(users)} 점심 같이 가요! 위 투표에서 골라 주세요 🙋"})
+            title, blocks = lunch_blocks(poll)
+            core.slack_api("chat.update", {"channel": poll["channel"], "ts": poll["ts"], "text": title, "blocks": blocks,
+                                           "unfurl_links": False, "unfurl_media": False})
+        else:
+            # 기본 채널에 먼저, 안 되면 명령을 친 채널에 (DM에 올리면 다른 사람에게 알림이 안 간다)
+            targets = [c for c in dict.fromkeys((state.get("channel"), here)) if c and not c.startswith("D")]
+            if not targets:
+                raise RuntimeError("올릴 채널이 없어요. 채널에서 `/점심 여기`를 먼저 입력해 주세요")
+            for i, target in enumerate(targets):
+                try:
+                    poll, _ = open_lunch(target, invited=users)
+                    break
+                except RuntimeError:
+                    if i == len(targets) - 1:
+                        raise
+    except Exception as exc:
+        core.respond(url, f"⚠️ 점심 투표를 올리지 못했어요: {exc}")
+        return
+    core.respond(url, f"🍽️ <#{poll['channel']}>에서 {len(users)}명을 불렀어요!")
 
 
 def on_lunch_command(payload: dict[str, Any], arg: str, url: str) -> None:
@@ -180,17 +221,12 @@ def on_lunch_command(payload: dict[str, Any], arg: str, url: str) -> None:
         with _lunch_lock:
             state = load_lunch()
             state["channel"] = channel
-            state.pop("failed", None)
             save_lunch(state)
-        core.respond(url, "✅ *자동 점심 투표를 설정했어요.*\n"
-                f"평일 {LUNCH_OPEN[0]:02d}:{LUNCH_OPEN[1]:02d} 시작 · {LUNCH_CLOSE[0]:02d}:{LUNCH_CLOSE[1]:02d} 마감\n\n"
-                "봇 초대 · `/invite @mc-ax`\n자동 투표 끄기 · `/점심 끄기`")
-    elif arg == "끄기":
-        with _lunch_lock:
-            state = load_lunch()
-            state.pop("channel", None)
-            save_lunch(state)
-        core.respond(url, "자동 점심 투표를 껐어요. `/점심`으로는 언제든 직접 열 수 있어요.")
+        core.respond(url, "✅ *이 채널을 기본 채널로 정했어요.*\n"
+                "`/점심메뉴` 투표와 출석체크 같은 자동 알림이 여기에 올라와요.\n\n"
+                "봇 초대 · `/invite @mc-ax`")
+    elif arg == "끄기":  # 기본 채널은 다른 자동 알림도 쓰므로 지우지 않는다
+        core.respond(url, "점심 투표는 자동으로 올라가지 않아요. `/점심메뉴 @이름 @이름`으로 필요할 때 열어 주세요.")
     elif arg == "마감":
         poll = close_lunch()
         core.respond(url, "✅ 마감했어요" if poll else "마감할 점심 투표가 없어요")
