@@ -65,10 +65,10 @@ class LunchTest(BotTestCase):
                                "user_id": "U9", "response_url": "http://r"})
 
         polls.save_lunch({"channel": "C1"})
-        run("/점심메뉴", "")
+        run("/같이점심", "")
         self.assertFalse(api.called)  # 사람을 안 적으면 아무것도 안 올린다
-        self.assertIn("/점심메뉴 @이름", respond.call_args.args[1])
-        run("/점심메뉴", "<@U1|a> <@U2|b>")
+        self.assertIn("/같이점심 @이름", respond.call_args.args[1])
+        run("/같이점심", "<@U1|a> <@U2|b>")
         self.assertEqual(api.call_count, 1)
         method, body = api.call_args.args
         self.assertEqual((method, body["channel"]), ("chat.postMessage", "C1"))
@@ -78,7 +78,7 @@ class LunchTest(BotTestCase):
         polls.lunch_vote(poll["date"], poll["candidates"][0], "U7")  # 안 부른 사람도 투표는 할 수 있다
         self.assertIn("<@U1> <@U2>", json.dumps(polls.lunch_blocks(polls.load_lunch()["today"])[1]))
         api.reset_mock()
-        run("/점심메뉴", "<@U3|c>")  # 이미 열려 있으면 스레드에서 새 사람을 부른다
+        run("/같이점심", "<@U3|c>")  # 이미 열려 있으면 스레드에서 새 사람을 부른다
         reply = api.call_args_list[0].args[1]
         self.assertEqual((reply["channel"], reply["thread_ts"]), ("C1", "1.1"))
         self.assertIn("<@U3>", reply["text"])
@@ -87,7 +87,7 @@ class LunchTest(BotTestCase):
         self.assertEqual(polls.load_lunch()["today"]["invited"], ["U1", "U2", "U3"])
         polls.close_lunch()
         api.reset_mock()
-        run("/점심메뉴", "<@U1|a>")
+        run("/같이점심", "<@U1|a>")
         self.assertFalse(api.called)
         self.assertIn("마감", respond.call_args.args[1])
         run("/점심", "끄기")

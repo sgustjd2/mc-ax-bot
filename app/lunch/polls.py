@@ -173,10 +173,10 @@ def lunch_tick(now: datetime) -> None:
 
 
 def on_menu_command(payload: dict[str, Any], users: list[str], url: str) -> None:
-    """/점심메뉴 @이름 @이름: 그 사람들을 멘션해 기본 채널에 점심 투표를 올린다.
+    """/같이점심 @이름 @이름: 그 사람들을 멘션해 기본 채널에 점심 투표를 올린다.
     오늘 투표가 이미 열려 있으면 그 스레드에서 부른다."""
     if not users:
-        core.respond(url, "같이 갈 사람을 적어 주세요 → `/점심메뉴 @이름 @이름`")
+        core.respond(url, "같이 갈 사람을 적어 주세요 → `/같이점심 @이름 @이름`")
         return
     here = payload.get("channel_id", "")
     with _lunch_lock:
@@ -223,10 +223,10 @@ def on_lunch_command(payload: dict[str, Any], arg: str, url: str) -> None:
             state["channel"] = channel
             save_lunch(state)
         core.respond(url, "✅ *이 채널을 기본 채널로 정했어요.*\n"
-                "`/점심메뉴` 투표와 출석체크 같은 자동 알림이 여기에 올라와요.\n\n"
+                "`/같이점심` 투표와 출석체크 같은 자동 알림이 여기에 올라와요.\n\n"
                 "봇 초대 · `/invite @mc-ax`")
     elif arg == "끄기":  # 기본 채널은 다른 자동 알림도 쓰므로 지우지 않는다
-        core.respond(url, "점심 투표는 자동으로 올라가지 않아요. `/점심메뉴 @이름 @이름`으로 필요할 때 열어 주세요.")
+        core.respond(url, "점심 투표는 자동으로 올라가지 않아요. `/같이점심 @이름 @이름`으로 필요할 때 열어 주세요.")
     elif arg == "마감":
         poll = close_lunch()
         core.respond(url, "✅ 마감했어요" if poll else "마감할 점심 투표가 없어요")

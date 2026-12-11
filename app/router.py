@@ -29,7 +29,7 @@ from app.wellness import nudge as wellness
 
 HELP_SECTIONS = [
     ("🍽️ 점심 · 커피",
-     "• `/점심메뉴 @이름 @이름` — 부른 사람만 멘션해서 점심 투표 열기\n"
+     "• `/같이점심 @이름 @이름` — 부른 사람만 멘션해서 점심 투표 열기\n"
      "• `/점심` — 멘션 없이 지금 점심 투표 열기 _(11:20 마감, 늦게 열면 10분 뒤)_\n"
      "• `/커피` — 같이 마실 사람을 고르고 커피 뽑기\n"
      "• `/커피 주문 [제목]` — 커피·간식 단체 주문 취합판 열기"),
@@ -86,7 +86,7 @@ def on_command(payload: dict[str, Any]) -> None:
             core.open_view(payload["trigger_id"], forms.place_view(None, {"url": url}))
         elif command == "/점심":
             polls.on_lunch_command(payload, arg, url)
-        elif command == "/점심메뉴":
+        elif command == "/같이점심":
             polls.on_menu_command(payload, list(dict.fromkeys(roulette.MENTION.findall(arg))), url)
         elif command == "/펫":
             if arg == "공지여기":
@@ -368,5 +368,5 @@ def main() -> None:
     client = SocketModeClient(app_token=app_token)
     client.socket_mode_request_listeners.append(on_request)
     client.connect()
-    core.log(f"Slack 명령 수신 대기 중 (/맛집, /맛집추가, /뽑기, /점심, /점심메뉴, /펫, /커피, 분류 명령) · 맛집 {len(store.load_places())}곳")
+    core.log(f"Slack 명령 수신 대기 중 (/맛집, /맛집추가, /뽑기, /점심, /같이점심, /펫, /커피, 분류 명령) · 맛집 {len(store.load_places())}곳")
     threading.Event().wait()
