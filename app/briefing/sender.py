@@ -109,17 +109,12 @@ def _format_item_line(item: dict[str, Any], *, detailed: bool = False) -> str:
     link = _format_link(str(item.get("title", "")), str(item.get("url", "")))
     summary = core.esc(item.get("summary", ""))
     source = core.esc(item.get("source", ""))
-    if detailed:
-        parts = [f"• {prefix}{link}"]
-        if summary:
-            parts.append(f"  {summary}")
-        if source:
-            parts.append(f"  _출처: {source}_")
-        return "\n".join(parts)
-    line = f"• {prefix}{link}"
+    parts = [f"• {prefix}{link}"]
     if summary:
-        line += f" — {summary}"
-    return line
+        parts.append(f"  {summary}")
+    if detailed and source:
+        parts.append(f"  _출처: {source}_")
+    return "\n".join(parts)
 
 
 def _chunk_lines(lines: list[str], *, max_chars: int = MAX_SECTION_CHARS) -> list[str]:
@@ -128,16 +123,16 @@ def _chunk_lines(lines: list[str], *, max_chars: int = MAX_SECTION_CHARS) -> lis
     cur_len = 0
     for line in lines:
         entry = _clip(line, max_chars)
-        add_len = len(entry) + (1 if buf else 0)
+        add_len = len(entry) + (2 if buf else 0)
         if buf and cur_len + add_len > max_chars:
-            chunks.append("\n".join(buf))
+            chunks.append("\n\n".join(buf))
             buf = [entry]
             cur_len = len(entry)
         else:
             buf.append(entry)
             cur_len += add_len
     if buf:
-        chunks.append("\n".join(buf))
+        chunks.append("\n\n".join(buf))
     return chunks
 
 
@@ -155,13 +150,13 @@ def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[s
 
     highlights = [core.esc(h) for h in (cat_data.get("highlights") or []) if str(h).strip()]
     if highlights:
-        hl_text = "*핵심 요약*\n" + "\n".join(f"• {h}" for h in highlights[:5])
+        hl_text = "*📌 핵심 요약*\n\n" + "\n\n".join(f"• {h}" for h in highlights[:5])
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(hl_text)}})
 
     items = [it for it in (cat_data.get("items") or []) if isinstance(it, dict)]
     if items:
         preview_lines = [_format_item_line(it, detailed=False) for it in items[:MAX_MAIN_ITEMS]]
-        items_text = "*주요 소식*\n" + "\n".join(preview_lines)
+        items_text = "*🔗 주요 소식*\n\n" + "\n\n".join(preview_lines)
         blocks.append({"type": "divider"})
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(items_text)}})
 
@@ -171,6 +166,7 @@ def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[s
         ctx_parts.append(f"총 {len(items)}건 · 상세 내용과 전체 링크는 스레드 확인")
     if note:
         ctx_parts.append(note)
+    blocks.append({"type": "divider"})
     blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": _clip(" · ".join(ctx_parts), 2000)}]})
     return header_text, blocks
 
