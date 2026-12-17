@@ -6,6 +6,7 @@ import traceback
 from datetime import datetime
 
 from app import core
+from app.birthday import fortune
 from app.birthday import tracker as birthday
 from app.briefing import sender as briefing
 from app.events import drop
@@ -24,6 +25,7 @@ def lunch_loop() -> None:
             pet_schedule.checkin_tick(now)
             pet_schedule.month_tick(now)
             birthday.birthday_tick(now)
+            fortune.fortune_tick(now)
             wellness.tick(now)
             drop.tick(now)
             games.tick(now)
