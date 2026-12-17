@@ -5,5 +5,17 @@
     "lon": 126.9779
   },
   "district": "중구",
-  "coffee_channel": "C000000000"
+  "coffee_channel": "C000000000",
+  "briefing": {
+    "enabled": false,
+    "send_time": "09:00",
+    "weekdays_only": true,
+    "data_dir": "./data/briefings",
+    "channels": {
+      "dev": "C000000000",
+      "design": "C000000000",
+      "ai_general": "C000000000",
+      "events": "C000000000"
+    }
+  }
 }
