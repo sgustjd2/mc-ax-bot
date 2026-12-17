@@ -1,0 +1,257 @@
+"""정해진 시각에 직군·주제별 일일 브리핑 JSON을 읽어 지정 Slack 채널로 발송한다."""
+from __future__ import annotations
+
+import json
+import threading
+from datetime import datetime, time as dt_time, timedelta
+from pathlib import Path
+from typing import Any
+
+from app import core
+
+SENT_PATH = core.ROOT / "data" / "briefing_sent.json"
+_lock = threading.RLock()
+
+DEFAULT_SEND_TIME = "09:00"
+RETRY_WINDOW_MINUTES = 90
+MAX_SECTION_CHARS = 2800
+MAX_BLOCKS_PER_MSG = 45
+MAX_MAIN_ITEMS = 4
+
+CATEGORY_DEFAULTS: dict[str, tuple[str, str]] = {
+    "dev": ("💻", "개발 · AI 엔지니어링"),
+    "design": ("🎨", "디자인 · UI/UX"),
+    "ai_general": ("🤖", "AI 일반 · 산업 동향"),
+    "events": ("📅", "행사 · 컨퍼런스"),
+}
+
+
+def load_sent() -> dict[str, Any]:
+    return json.loads(SENT_PATH.read_text(encoding="utf-8")) if SENT_PATH.exists() else {}
+
+
+def save_sent(data: dict[str, Any]) -> None:
+    SENT_PATH.parent.mkdir(parents=True, exist_ok=True)
+    if len(data) > 30:
+        keys = sorted(data)[-30:]
+        data = {k: data[k] for k in keys}
+    tmp = SENT_PATH.with_suffix(".tmp")
+    tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+    tmp.replace(SENT_PATH)
+
+
+def _briefing_cfg() -> dict[str, Any]:
+    cfg = core.CONFIG.get("briefing")
+    return cfg if isinstance(cfg, dict) else {}
+
+
+def _parse_hhmm(value: str) -> tuple[int, int]:
+    try:
+        hh, mm = str(value or DEFAULT_SEND_TIME).strip().split(":", 1)
+        hour, minute = int(hh), int(mm)
+        if 0 <= hour <= 23 and 0 <= minute <= 59:
+            return hour, minute
+    except (ValueError, TypeError):
+        pass
+    return 9, 0
+
+
+def _in_send_window(now: datetime, send_time: str) -> bool:
+    hour, minute = _parse_hhmm(send_time)
+    start = datetime.combine(now.date(), dt_time(hour, minute), tzinfo=now.tzinfo)
+    end = start + timedelta(minutes=RETRY_WINDOW_MINUTES)
+    return start <= now < end
+
+
+def _is_valid_channel(channel_id: Any) -> bool:
+    cid = str(channel_id or "").strip()
+    return bool(cid) and not cid.startswith("C000000")
+
+
+def _resolve_data_dir(raw_dir: str) -> Path | None:
+    raw = str(raw_dir or "").strip()
+    if not raw:
+        return None
+    path = Path(raw).expanduser()
+    return path if path.is_absolute() else (core.ROOT / path)
+
+
+def load_daily_briefing(day_str: str, data_dir: Path | None) -> dict[str, Any] | None:
+    """해당 날짜(YYYY-MM-DD.json) 브리핑 파일을 읽는다."""
+    if not data_dir:
+        return None
+    target = data_dir / f"{day_str}.json"
+    if not target.exists():
+        return None
+    try:
+        data = json.loads(target.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else None
+    except (OSError, json.JSONDecodeError) as exc:
+        core.log(f"브리핑 JSON 읽기 실패({target.name}): {exc}")
+        return None
+
+
+def _clip(text: str, limit: int = MAX_SECTION_CHARS) -> str:
+    return text if len(text) <= limit else text[: limit - 1].rstrip() + "…"
+
+
+def _format_link(title: str, url: str) -> str:
+    clean_title = core.esc(title or "제목 없음")
+    clean_url = str(url or "").strip()
+    if clean_url.startswith(("http://", "https://")):
+        return f"<{clean_url}|{clean_title}>"
+    return f"*{clean_title}*"
+
+
+def _format_item_line(item: dict[str, Any], *, detailed: bool = False) -> str:
+    important = "🔥 *[중요]* " if item.get("important") else ""
+    tag = core.esc(item.get("tag", ""))
+    prefix = f"`{tag}` " if tag else ""
+    link = _format_link(str(item.get("title", "")), str(item.get("url", "")))
+    summary = core.esc(item.get("summary", ""))
+    source = core.esc(item.get("source", ""))
+    parts = [f"• {important}{prefix}{link}"]
+    if summary:
+        parts.append(f"  {summary}")
+    if detailed and source:
+        parts.append(f"  _출처: {source}_")
+    return "\n".join(parts)
+
+
+def _chunk_lines(lines: list[str], *, max_chars: int = MAX_SECTION_CHARS) -> list[str]:
+    chunks: list[str] = []
+    buf: list[str] = []
+    cur_len = 0
+    for line in lines:
+        entry = _clip(line, max_chars)
+        add_len = len(entry) + (2 if buf else 0)
+        if buf and cur_len + add_len > max_chars:
+            chunks.append("\n\n".join(buf))
+            buf = [entry]
+            cur_len = len(entry)
+        else:
+            buf.append(entry)
+            cur_len += add_len
+    if buf:
+        chunks.append("\n\n".join(buf))
+    return chunks
+
+
+def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[str, list[dict[str, Any]]]:
+    """메인 채널에 올릴 Block Kit 요약 카드와 폴백 텍스트를 만든다."""
+    def_emoji, def_title = CATEGORY_DEFAULTS.get(cat_key, ("📰", cat_key))
+    emoji = str(cat_data.get("emoji") or def_emoji).strip()
+    title = str(cat_data.get("title") or def_title).strip()
+    mm_dd = day_str[5:].replace("-", "/") if len(day_str) >= 10 else day_str
+
+    header_text = f"{emoji} {title} 브리핑 ({mm_dd})"
+    blocks: list[dict[str, Any]] = [
+        {"type": "header", "text": {"type": "plain_text", "text": header_text[:150], "emoji": True}},
+    ]
+
+    highlights = [core.esc(h) for h in (cat_data.get("highlights") or []) if str(h).strip()]
+    if highlights:
+        hl_text = "*📌 핵심 요약*\n\n" + "\n\n".join(f"• {h}" for h in highlights[:5])
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(hl_text)}})
+
+    items = [it for it in (cat_data.get("items") or []) if isinstance(it, dict)]
+    if items:
+        preview_lines = [_format_item_line(it, detailed=False) for it in items[:MAX_MAIN_ITEMS]]
+        items_text = "*🔗 주요 소식*\n\n" + "\n\n".join(preview_lines)
+        blocks.append({"type": "divider"})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(items_text)}})
+
+    note = core.esc(cat_data.get("note", ""))
+    ctx_parts = [f"기준일: {day_str}"]
+    if items:
+        ctx_parts.append(f"총 {len(items)}건 · 상세 내용과 전체 링크는 스레드 확인")
+    if note:
+        ctx_parts.append(note)
+    blocks.append({"type": "divider"})
+    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": _clip(" · ".join(ctx_parts), 2000)}]})
+    return header_text, blocks
+
+
+def thread_block_batches(cat_data: dict[str, Any]) -> list[list[dict[str, Any]]]:
+    """스레드 답글로 올릴 상세 항목 블록 배치 목록을 만든다."""
+    items = [it for it in (cat_data.get("items") or []) if isinstance(it, dict)]
+    if not items:
+        return []
+    lines = [_format_item_line(it, detailed=True) for it in items]
+    chunks = _chunk_lines(lines, max_chars=MAX_SECTION_CHARS)
+    sections = [{"type": "section", "text": {"type": "mrkdwn", "text": chunk}} for chunk in chunks]
+    return [sections[i : i + MAX_BLOCKS_PER_MSG] for i in range(0, len(sections), MAX_BLOCKS_PER_MSG)]
+
+
+def send_category(day_str: str, cat_key: str, cat_data: dict[str, Any], channel_id: str) -> str:
+    """단일 카테고리 브리핑을 Slack 채널에 발송하고 메인 ts를 반환한다."""
+    fallback, blocks = main_blocks(day_str, cat_key, cat_data)
+    res = core.slack_api("chat.postMessage", {
+        "channel": channel_id,
+        "text": fallback,
+        "blocks": blocks,
+        "unfurl_links": False,
+        "unfurl_media": False,
+    })
+    main_ts = str((res or {}).get("ts") or "")
+    if main_ts:
+        for batch in thread_block_batches(cat_data):
+            core.slack_api("chat.postMessage", {
+                "channel": channel_id,
+                "thread_ts": main_ts,
+                "text": "상세 브리핑 항목",
+                "blocks": batch,
+                "unfurl_links": False,
+                "unfurl_media": False,
+            })
+    return main_ts
+
+
+def tick(now: datetime) -> None:
+    """스케줄러에서 30초마다 호출되어 정시 브리핑을 발송한다."""
+    cfg = _briefing_cfg()
+    if not cfg or cfg.get("enabled") is False:
+        return
+    if cfg.get("weekdays_only", True) and now.weekday() >= 5:
+        return
+    if not _in_send_window(now, str(cfg.get("send_time") or DEFAULT_SEND_TIME)):
+        return
+
+    channels = cfg.get("channels")
+    if not isinstance(channels, dict) or not channels:
+        return
+    data_dir = _resolve_data_dir(str(cfg.get("data_dir") or ""))
+    day_str = now.date().isoformat()
+    briefing = load_daily_briefing(day_str, data_dir)
+    if not briefing:
+        return
+
+    categories = briefing.get("categories")
+    if not isinstance(categories, dict):
+        return
+
+    with _lock:
+        sent = load_sent()
+        day_sent = sent.setdefault(day_str, {})
+        changed = False
+        for cat_key, raw_channel in channels.items():
+            if not _is_valid_channel(raw_channel) or cat_key in day_sent:
+                continue
+            cat_data = categories.get(cat_key)
+            if not isinstance(cat_data, dict):
+                continue
+            if not cat_data.get("highlights") and not cat_data.get("items"):
+                continue
+            try:
+                ts = send_category(day_str, cat_key, cat_data, str(raw_channel).strip())
+                day_sent[cat_key] = {
+                    "channel": str(raw_channel).strip(),
+                    "ts": ts,
+                    "sent_at": now.isoformat(timespec="seconds"),
+                }
+                changed = True
+                core.log(f"일일 브리핑 발송 완료: {day_str} [{cat_key}] -> {raw_channel}")
+            except Exception as exc:
+                core.log(f"일일 브리핑 발송 실패({cat_key}): {exc}")
+        if changed:
+            save_sent(sent)

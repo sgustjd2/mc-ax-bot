@@ -7,6 +7,7 @@ from datetime import datetime
 
 from app import core
 from app.birthday import tracker as birthday
+from app.briefing import sender as briefing
 from app.events import drop
 from app.events import games
 from app.lunch import polls
@@ -26,6 +27,7 @@ def lunch_loop() -> None:
             wellness.tick(now)
             drop.tick(now)
             games.tick(now)
+            briefing.tick(now)
         except Exception:
             core.log(traceback.format_exc())
         time.sleep(30)
