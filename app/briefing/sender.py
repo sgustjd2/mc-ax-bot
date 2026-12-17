@@ -104,8 +104,11 @@ def _format_link(title: str, url: str) -> str:
     return f"*{clean_title}*"
 
 
-def _format_item_line(item: dict[str, Any], *, detailed: bool = False) -> str:
-    important = "🔥 *[중요]* " if item.get("important") else ""
+def _format_item_line(item: dict[str, Any], *, detailed: bool = False, cat_key: str = "") -> str:
+    if item.get("important"):
+        important = "🌟 *[오늘의 원픽]* " if cat_key == "dinner" else "🔥 *[중요]* "
+    else:
+        important = ""
     tag = core.esc(item.get("tag", ""))
     prefix = f"`{tag}` " if tag else ""
     link = _format_link(str(item.get("title", "")), str(item.get("url", "")))
@@ -150,22 +153,25 @@ def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[s
         {"type": "header", "text": {"type": "plain_text", "text": header_text[:150], "emoji": True}},
     ]
 
+    is_dinner = cat_key == "dinner"
     highlights = [core.esc(h) for h in (cat_data.get("highlights") or []) if str(h).strip()]
     if highlights:
-        hl_text = "*📌 핵심 요약*\n\n" + "\n\n".join(f"• {h}" for h in highlights[:5])
+        hl_heading = "*🏡 오늘의 추천 & 퇴근길 장보기 🛒*" if is_dinner else "*📌 핵심 요약*"
+        hl_text = f"{hl_heading}\n\n" + "\n\n".join(f"• {h}" for h in highlights[:5])
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(hl_text)}})
 
     items = [it for it in (cat_data.get("items") or []) if isinstance(it, dict)]
     if items:
-        preview_lines = [_format_item_line(it, detailed=False) for it in items[:MAX_MAIN_ITEMS]]
-        items_text = "*🔗 주요 소식*\n\n" + "\n\n".join(preview_lines)
+        preview_lines = [_format_item_line(it, detailed=False, cat_key=cat_key) for it in items[:MAX_MAIN_ITEMS]]
+        items_heading = "*🍽️ 퇴근 후 뚝딱! 추천 저녁 메뉴*" if is_dinner else "*🔗 주요 소식*"
+        items_text = f"{items_heading}\n\n" + "\n\n".join(preview_lines)
         blocks.append({"type": "divider"})
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(items_text)}})
 
     note = core.esc(cat_data.get("note", ""))
-    ctx_parts = [f"기준일: {day_str}"]
+    ctx_parts = ["💛 오늘도 수고 많으셨어요!" if is_dinner else f"기준일: {day_str}"]
     if items:
-        ctx_parts.append(f"총 {len(items)}건 · 상세 내용과 전체 링크는 스레드 확인")
+        ctx_parts.append(f"총 {len(items)}가지 메뉴 · 전체 레시피는 스레드 확인" if is_dinner else f"총 {len(items)}건 · 상세 내용과 전체 링크는 스레드 확인")
     if note:
         ctx_parts.append(note)
     blocks.append({"type": "divider"})
@@ -173,12 +179,12 @@ def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[s
     return header_text, blocks
 
 
-def thread_block_batches(cat_data: dict[str, Any]) -> list[list[dict[str, Any]]]:
+def thread_block_batches(cat_data: dict[str, Any], *, cat_key: str = "") -> list[list[dict[str, Any]]]:
     """스레드 답글로 올릴 상세 항목 블록 배치 목록을 만든다."""
     items = [it for it in (cat_data.get("items") or []) if isinstance(it, dict)]
     if not items:
         return []
-    lines = [_format_item_line(it, detailed=True) for it in items]
+    lines = [_format_item_line(it, detailed=True, cat_key=cat_key) for it in items]
     chunks = _chunk_lines(lines, max_chars=MAX_SECTION_CHARS)
     sections = [{"type": "section", "text": {"type": "mrkdwn", "text": chunk}} for chunk in chunks]
     return [sections[i : i + MAX_BLOCKS_PER_MSG] for i in range(0, len(sections), MAX_BLOCKS_PER_MSG)]
@@ -196,7 +202,7 @@ def send_category(day_str: str, cat_key: str, cat_data: dict[str, Any], channel_
     })
     main_ts = str((res or {}).get("ts") or "")
     if main_ts:
-        for batch in thread_block_batches(cat_data):
+        for batch in thread_block_batches(cat_data, cat_key=cat_key):
             core.slack_api("chat.postMessage", {
                 "channel": channel_id,
                 "thread_ts": main_ts,
