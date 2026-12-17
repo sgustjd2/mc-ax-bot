@@ -104,12 +104,13 @@ def _format_link(title: str, url: str) -> str:
 
 
 def _format_item_line(item: dict[str, Any], *, detailed: bool = False) -> str:
+    important = "🔥 *[중요]* " if item.get("important") else ""
     tag = core.esc(item.get("tag", ""))
     prefix = f"`{tag}` " if tag else ""
     link = _format_link(str(item.get("title", "")), str(item.get("url", "")))
     summary = core.esc(item.get("summary", ""))
     source = core.esc(item.get("source", ""))
-    parts = [f"• {prefix}{link}"]
+    parts = [f"• {important}{prefix}{link}"]
     if summary:
         parts.append(f"  {summary}")
     if detailed and source:

@@ -18,7 +18,7 @@ def _sample_briefing(day_str: str = "2026-12-17") -> dict:
                 "emoji": "💻",
                 "highlights": ["새 오픈웨이트 모델 공개", "SDK v2 스트리밍 개선"],
                 "items": [
-                    {"title": "모델 A 공개", "summary": "추론 속도 2배", "url": "https://example.com/a", "tag": "신규모델", "source": "GeekNews"},
+                    {"title": "모델 A 공개", "summary": "추론 속도 2배", "url": "https://example.com/a", "tag": "신규모델", "source": "GeekNews", "important": True},
                     {"title": "도구 B 릴리스", "summary": "CLI 워크플로우 지원", "url": "https://example.com/b", "tag": "개발도구", "source": "GitHub"},
                 ],
                 "note": "테스트 수집",
@@ -91,6 +91,8 @@ class BriefingTest(BotTestCase):
             # 09:00 정시: dev/design/ai_general 각각 메인(1) + 스레드(1) = 6회 호출
             briefing.tick(datetime(2026, 12, 17, 9, 0, tzinfo=core.KST))
             self.assertEqual(api.call_count, 6)
+            dev_main_payload = api.call_args_list[0].args[1]
+            self.assertIn("🔥 *[중요]*", json.dumps(dev_main_payload["blocks"], ensure_ascii=False))
             channels_called = [c.args[1]["channel"] for c in api.call_args_list if "thread_ts" not in c.args[1]]
             self.assertEqual(channels_called, ["C_DEV_1", "C_DESIGN_1", "C_AI_1"])
             thread_calls = [c.args[1] for c in api.call_args_list if "thread_ts" in c.args[1]]
