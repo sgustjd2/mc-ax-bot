@@ -12,6 +12,7 @@ from typing import Any
 from app import core
 from app import scheduler
 from app.birthday import tracker as birthday
+from app.briefing import sender as briefing
 from app.coffee import orders
 from app.coffee import roulette
 from app.events import drop
@@ -154,6 +155,9 @@ def on_action(payload: dict[str, Any]) -> None:
                          selected.get("id", ""), user, selected.get("choice")))
         elif aid == "drop_claim":
             core.respond(url, drop.claim(action.get("value", ""), user))
+        elif aid.startswith("briefing_recipe_"):
+            info = json.loads(action.get("value") or "{}")
+            core.open_view(payload["trigger_id"], briefing.recipe_modal(info.get("date", ""), int(info.get("idx", 0))))
         elif aid == "coffee_order_open":
             info = json.loads(action.get("value") or "{}")
             _, msg = orders.open_order((payload.get("channel") or {}).get("id", ""), info.get("host") or user, info.get("title", ""))

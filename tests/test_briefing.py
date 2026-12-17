@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from app import core
+from app import router
 from app.briefing import sender as briefing
 from tests.helpers import BotTestCase
 
@@ -170,3 +171,21 @@ class BriefingTest(BotTestCase):
             dinner_blocks_json = json.dumps(api.call_args_list[0].args[1]["blocks"], ensure_ascii=False)
             self.assertIn("🌟 *[오늘의 원픽]*", dinner_blocks_json)
             self.assertIn("\\n  🛒 *필수 재료:*", dinner_blocks_json)
+            self.assertIn("briefing_recipe_0", dinner_blocks_json)
+
+    @mock.patch.object(core, "open_view")
+    @mock.patch.object(briefing, "_fetch_recipe_ldjson", return_value=(["김치 200g", "두부 반모"], ["김치를 볶는다.", "물을 붓고 끓인다."]))
+    def test_dinner_recipe_button_opens_modal(self, _fetch, open_view):
+        cfg = {"briefing": {"enabled": True, "data_dir": str(self.data_dir)}}
+        with mock.patch.dict(core.CONFIG, cfg, clear=False):
+            router.on_action({
+                "actions": [{"action_id": "briefing_recipe_0", "value": json.dumps({"date": "2026-12-17", "idx": 0})}],
+                "trigger_id": "T123",
+                "user": {"id": "U1"},
+                "response_url": "http://r",
+            })
+        self.assertEqual(open_view.call_count, 1)
+        view = open_view.call_args.args[1]
+        view_text = json.dumps(view, ensure_ascii=False)
+        self.assertIn("김치 200g", view_text)
+        self.assertIn("김치를 볶는다.", view_text)

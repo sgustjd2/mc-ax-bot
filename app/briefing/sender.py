@@ -2,7 +2,9 @@
 from __future__ import annotations
 
 import json
+import re
 import threading
+import urllib.request
 from datetime import datetime, time as dt_time, timedelta
 from pathlib import Path
 from typing import Any
@@ -174,6 +176,21 @@ def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[s
         items_text = f"{items_heading}\n\n" + "\n\n".join(preview_lines)
         blocks.append({"type": "divider"})
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(items_text)}})
+        if is_dinner:
+            buttons = []
+            for idx, it in enumerate(items[:MAX_MAIN_ITEMS]):
+                label = str(it.get("title") or f"메뉴 {idx + 1}").strip()
+                btn_text = f"📖 {label} 레시피"
+                if len(btn_text) > 75:
+                    btn_text = btn_text[:74] + "…"
+                buttons.append({
+                    "type": "button",
+                    "action_id": f"briefing_recipe_{idx}",
+                    "value": json.dumps({"date": day_str, "idx": idx}, ensure_ascii=False),
+                    "text": {"type": "plain_text", "text": btn_text, "emoji": True},
+                })
+            if buttons:
+                blocks.append({"type": "actions", "elements": buttons})
 
     note = core.esc(cat_data.get("note", ""))
     ctx_parts = ["💛 오늘도 수고 많으셨어요!" if is_dinner else f"기준일: {day_str}"]
@@ -184,6 +201,82 @@ def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[s
     blocks.append({"type": "divider"})
     blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": _clip(" · ".join(ctx_parts), 2000)}]})
     return header_text, blocks
+
+
+def _fetch_recipe_ldjson(url: str) -> tuple[list[str], list[str]]:
+    """레시피 페이지의 JSON-LD(Recipe)에서 재료와 조리 순서를 읽어 온다."""
+    clean_url = str(url or "").strip()
+    if not clean_url.startswith(("http://", "https://")):
+        return [], []
+    try:
+        req = urllib.request.Request(clean_url, headers={"User-Agent": "Mozilla/5.0"})
+        html = urllib.request.urlopen(req, timeout=5).read().decode("utf-8", "ignore")
+    except Exception:
+        return [], []
+    for raw in re.findall(r'<script[^>]*type=["\']application/ld\+json["\'][^>]*>(.*?)</script>', html, re.S | re.I):
+        try:
+            data = json.loads(raw)
+        except json.JSONDecodeError:
+            continue
+        candidates = data if isinstance(data, list) else [data]
+        for obj in candidates:
+            if not isinstance(obj, dict) or obj.get("@type") != "Recipe":
+                continue
+            ings = [str(x).strip() for x in (obj.get("recipeIngredient") or []) if str(x).strip()]
+            steps: list[str] = []
+            for st in obj.get("recipeInstructions") or []:
+                txt = st.get("text", "") if isinstance(st, dict) else str(st)
+                txt = re.sub(r"\s+", " ", str(txt)).strip()
+                if txt:
+                    steps.append(txt)
+            if ings or steps:
+                return ings, steps
+    return [], []
+
+
+def recipe_modal(day_str: str, idx: int) -> dict[str, Any]:
+    """저녁 레시피 버튼 클릭 시 Slack 모달로 재료와 조리 순서를 보여준다."""
+    cfg = _briefing_cfg()
+    data_dir = _resolve_data_dir(str(cfg.get("data_dir") or ""))
+    briefing = load_daily_briefing(day_str, data_dir) if day_str else None
+    items = ((briefing or {}).get("categories") or {}).get("dinner", {}).get("items") or []
+    item = items[idx] if 0 <= idx < len(items) and isinstance(items[idx], dict) else {}
+
+    title = str(item.get("title") or "저녁 레시피").strip()
+    url = str(item.get("url") or "").strip()
+    summary = core.esc(item.get("summary") or "")
+    ings = [str(x).strip() for x in (item.get("ingredients") or []) if str(x).strip()]
+    steps = [str(x).strip() for x in (item.get("steps") or []) if str(x).strip()]
+    if (not ings or not steps) and url:
+        fetched_ings, fetched_steps = _fetch_recipe_ldjson(url)
+        ings = ings or fetched_ings
+        steps = steps or fetched_steps
+
+    blocks: list[dict[str, Any]] = []
+    if summary:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(summary)}})
+    if ings:
+        ing_text = "*🛒 준비 재료*\n\n" + "\n".join(f"• {core.esc(i)}" for i in ings)
+        blocks.append({"type": "divider"})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(ing_text)}})
+    if steps:
+        step_lines = [f"*{n}.* {core.esc(s)}" for n, s in enumerate(steps, 1)]
+        for chunk in _chunk_lines(step_lines, max_chars=2600):
+            blocks.append({"type": "divider"})
+            blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"*👩‍🍳 만드는 순서*\n\n{chunk}" if chunk == _chunk_lines(step_lines, max_chars=2600)[0] else chunk}})
+    if not ings and not steps:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "상세 레시피 본문을 불러오지 못했어요. 아래 링크에서 바로 확인해 주세요!"}})
+    if url.startswith(("http://", "https://")):
+        blocks.append({"type": "divider"})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"🔗 <{url}|만개의 레시피 원문 열기>"}})
+
+    modal_title = f"🍳 {title}"
+    return {
+        "type": "modal",
+        "title": {"type": "plain_text", "text": modal_title[:24], "emoji": True},
+        "close": {"type": "plain_text", "text": "닫기"},
+        "blocks": blocks[:95],
+    }
 
 
 def thread_block_batches(cat_data: dict[str, Any], *, cat_key: str = "") -> list[list[dict[str, Any]]]:
