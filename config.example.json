@@ -16,7 +16,8 @@
       "design": "C000000000",
       "ai_general": "C000000000",
       "events": "C000000000",
-      "dinner": {"channel": "C000000000", "send_time": "17:00"}
+      "dinner": {"channel": "C000000000", "send_time": "17:00"},
+      "popup": {"channel": "C000000000", "send_time": "10:00"}
     }
   }
 }
