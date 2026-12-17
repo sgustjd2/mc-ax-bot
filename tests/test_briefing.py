@@ -167,3 +167,5 @@ class BriefingTest(BotTestCase):
             briefing.tick(datetime(2026, 12, 17, 17, 0, tzinfo=core.KST))
             main_channels = [c.args[1]["channel"] for c in api.call_args_list if "thread_ts" not in c.args[1]]
             self.assertEqual(main_channels, ["C_DINNER_1"])
+            dinner_blocks_json = json.dumps(api.call_args_list[0].args[1]["blocks"], ensure_ascii=False)
+            self.assertIn("🌟 *[오늘의 원픽]*", dinner_blocks_json)
