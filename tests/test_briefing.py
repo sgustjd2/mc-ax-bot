@@ -48,6 +48,15 @@ def _sample_briefing(day_str: str = "2026-12-17") -> dict:
                 "items": [],
                 "note": "행사 없음",
             },
+            "dinner": {
+                "title": "오늘의 퇴근 후 저녁 레시피",
+                "emoji": "🍳",
+                "highlights": ["추운 날씨에 딱 맞는 따뜻한 찌개", "🛒 장보기: 대패삼겹살, 김치, 두부, 대파"],
+                "items": [
+                    {"title": "초간단 김치찌개", "summary": "15분 완성", "url": "https://www.10000recipe.com/recipe/1", "tag": "15분요리", "source": "만개의 레시피", "important": True},
+                ],
+                "note": "서울 영하권 날씨 기준",
+            },
         },
     }
 
@@ -132,3 +141,29 @@ class BriefingTest(BotTestCase):
         for batch in batches:
             for blk in batch:
                 self.assertLessEqual(len(blk["text"]["text"]), briefing.MAX_SECTION_CHARS)
+
+    @mock.patch.object(core, "slack_api", return_value={"ok": True, "ts": "300.1"})
+    def test_per_category_send_time(self, api):
+        cfg = {
+            "briefing": {
+                "enabled": True,
+                "send_time": "09:00",
+                "weekdays_only": True,
+                "data_dir": str(self.data_dir),
+                "channels": {
+                    "dev": "C_DEV_1",
+                    "dinner": {"channel": "C_DINNER_1", "send_time": "17:00"},
+                },
+            }
+        }
+        with mock.patch.dict(core.CONFIG, cfg, clear=False):
+            # 09:00에는 dev만 발송
+            briefing.tick(datetime(2026, 12, 17, 9, 0, tzinfo=core.KST))
+            main_channels = [c.args[1]["channel"] for c in api.call_args_list if "thread_ts" not in c.args[1]]
+            self.assertEqual(main_channels, ["C_DEV_1"])
+
+            # 17:00에는 dinner만 발송
+            api.reset_mock()
+            briefing.tick(datetime(2026, 12, 17, 17, 0, tzinfo=core.KST))
+            main_channels = [c.args[1]["channel"] for c in api.call_args_list if "thread_ts" not in c.args[1]]
+            self.assertEqual(main_channels, ["C_DINNER_1"])
