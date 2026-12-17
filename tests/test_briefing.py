@@ -132,6 +132,25 @@ class BriefingTest(BotTestCase):
             briefing.tick(datetime(2026, 12, 19, 9, 0, tzinfo=core.KST))  # 토요일
             self.assertEqual(api.call_count, 0)
 
+    @mock.patch.object(core, "slack_api", return_value={"ok": True, "ts": "201.1"})
+    def test_skip_korean_holiday(self, api):
+        (self.data_dir / "2026-12-25.json").write_text(
+            json.dumps(_sample_briefing("2026-12-25"), ensure_ascii=False), encoding="utf-8"
+        )
+        cfg = {
+            "briefing": {
+                "enabled": True,
+                "send_time": "09:00",
+                "weekdays_only": True,
+                "holidays_skip": True,
+                "data_dir": str(self.data_dir),
+                "channels": {"dev": "C_DEV_1"},
+            }
+        }
+        with mock.patch.dict(core.CONFIG, cfg, clear=False):
+            briefing.tick(datetime(2026, 12, 25, 9, 0, tzinfo=core.KST))  # 성탄절(금요일)
+            self.assertEqual(api.call_count, 0)
+
     def test_thread_chunking_respects_limit(self):
         long_items = [
             {"title": f"항목 {i}", "summary": "가" * 1000, "url": "https://example.com", "tag": "태그", "source": "출처"}
