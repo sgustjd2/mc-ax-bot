@@ -5,7 +5,7 @@ import json
 import re
 import threading
 import urllib.request
-from datetime import datetime, time as dt_time, timedelta
+from datetime import date, datetime, time as dt_time, timedelta
 from pathlib import Path
 from typing import Any
 
@@ -28,6 +28,29 @@ CATEGORY_DEFAULTS: dict[str, tuple[str, str]] = {
     "dinner": ("🍳", "오늘의 퇴근 후 저녁 레시피"),
     "popup": ("🎪", "팝업스토어 · 브랜드 이벤트 알림"),
 }
+
+FIXED_HOLIDAYS_KR: set[tuple[int, int]] = {
+    (1, 1), (3, 1), (5, 5), (6, 6), (8, 15), (10, 3), (10, 9), (12, 25),
+}
+
+LUNAR_AND_SUB_HOLIDAYS_KR: set[str] = {
+    "2026-02-16", "2026-02-17", "2026-02-18", "2026-03-02", "2026-05-24", "2026-05-25",
+    "2026-06-03", "2026-08-17", "2026-09-24", "2026-09-25", "2026-09-26", "2026-10-05",
+    "2027-02-06", "2027-02-07", "2027-02-08", "2027-02-09", "2027-05-13", "2027-08-16",
+    "2027-09-14", "2027-09-15", "2027-09-16", "2027-10-04", "2027-10-11", "2027-12-27",
+    "2028-01-26", "2028-01-27", "2028-01-28", "2028-05-02",
+    "2028-10-02", "2028-10-03", "2028-10-04", "2028-10-05",
+}
+
+
+def is_korean_holiday(d: date, extra: list[str] | None = None) -> bool:
+    """대한민국 공휴일(고정·음력·대체공휴일·추가 휴일)이면 True."""
+    if (d.month, d.day) in FIXED_HOLIDAYS_KR:
+        return True
+    day_str = d.isoformat()
+    if day_str in LUNAR_AND_SUB_HOLIDAYS_KR:
+        return True
+    return day_str in set(extra or [])
 
 
 def load_sent() -> dict[str, Any]:
@@ -327,6 +350,8 @@ def tick(now: datetime) -> None:
     if not cfg or cfg.get("enabled") is False:
         return
     if cfg.get("weekdays_only", True) and now.weekday() >= 5:
+        return
+    if cfg.get("holidays_skip", True) and is_korean_holiday(now.date(), cfg.get("extra_holidays")):
         return
 
     channels = cfg.get("channels")
