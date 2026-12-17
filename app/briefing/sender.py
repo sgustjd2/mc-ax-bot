@@ -113,6 +113,13 @@ def _format_item_line(item: dict[str, Any], *, detailed: bool = False, cat_key: 
     prefix = f"`{tag}` " if tag else ""
     link = _format_link(str(item.get("title", "")), str(item.get("url", "")))
     summary = core.esc(item.get("summary", ""))
+    if "필수 재료:" in summary:
+        summary = (
+            summary.replace("\n필수 재료:", "\n  🛒 *필수 재료:*")
+            .replace(" 필수 재료:", "\n  🛒 *필수 재료:*")
+        )
+        if summary.startswith("필수 재료:"):
+            summary = "🛒 *필수 재료:*" + summary[len("필수 재료:") :]
     source = core.esc(item.get("source", ""))
     parts = [f"• {important}{prefix}{link}"]
     if summary:
