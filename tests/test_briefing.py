@@ -53,7 +53,7 @@ def _sample_briefing(day_str: str = "2026-12-17") -> dict:
                 "emoji": "🍳",
                 "highlights": ["추운 날씨에 딱 맞는 따뜻한 찌개", "🛒 장보기: 대패삼겹살, 김치, 두부, 대파"],
                 "items": [
-                    {"title": "초간단 김치찌개", "summary": "15분 완성", "url": "https://www.10000recipe.com/recipe/1", "tag": "15분요리", "source": "만개의 레시피", "important": True},
+                    {"title": "초간단 김치찌개", "summary": "15분 완성. 필수 재료: 김치, 두부, 대파", "url": "https://www.10000recipe.com/recipe/1", "tag": "15분요리", "source": "만개의 레시피", "important": True},
                 ],
                 "note": "서울 영하권 날씨 기준",
             },
@@ -169,3 +169,4 @@ class BriefingTest(BotTestCase):
             self.assertEqual(main_channels, ["C_DINNER_1"])
             dinner_blocks_json = json.dumps(api.call_args_list[0].args[1]["blocks"], ensure_ascii=False)
             self.assertIn("🌟 *[오늘의 원픽]*", dinner_blocks_json)
+            self.assertIn("\\n  🛒 *필수 재료:*", dinner_blocks_json)
