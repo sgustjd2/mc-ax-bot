@@ -23,6 +23,7 @@ CATEGORY_DEFAULTS: dict[str, tuple[str, str]] = {
     "design": ("🎨", "디자인 · UI/UX"),
     "ai_general": ("🤖", "AI 일반 · 산업 동향"),
     "events": ("📅", "행사 · 컨퍼런스"),
+    "dinner": ("🍳", "오늘의 퇴근 후 저녁 레시피"),
 }
 
 
@@ -207,6 +208,12 @@ def send_category(day_str: str, cat_key: str, cat_data: dict[str, Any], channel_
     return main_ts
 
 
+def _parse_channel_entry(raw_entry: Any, default_send_time: str) -> tuple[str, str]:
+    if isinstance(raw_entry, dict):
+        return str(raw_entry.get("channel") or "").strip(), str(raw_entry.get("send_time") or default_send_time).strip()
+    return str(raw_entry or "").strip(), default_send_time
+
+
 def tick(now: datetime) -> None:
     """스케줄러에서 30초마다 호출되어 정시 브리핑을 발송한다."""
     cfg = _briefing_cfg()
@@ -214,12 +221,11 @@ def tick(now: datetime) -> None:
         return
     if cfg.get("weekdays_only", True) and now.weekday() >= 5:
         return
-    if not _in_send_window(now, str(cfg.get("send_time") or DEFAULT_SEND_TIME)):
-        return
 
     channels = cfg.get("channels")
     if not isinstance(channels, dict) or not channels:
         return
+    default_send_time = str(cfg.get("send_time") or DEFAULT_SEND_TIME)
     data_dir = _resolve_data_dir(str(cfg.get("data_dir") or ""))
     day_str = now.date().isoformat()
     briefing = load_daily_briefing(day_str, data_dir)
@@ -234,8 +240,11 @@ def tick(now: datetime) -> None:
         sent = load_sent()
         day_sent = sent.setdefault(day_str, {})
         changed = False
-        for cat_key, raw_channel in channels.items():
-            if not _is_valid_channel(raw_channel) or cat_key in day_sent:
+        for cat_key, raw_entry in channels.items():
+            channel_id, send_time = _parse_channel_entry(raw_entry, default_send_time)
+            if not _is_valid_channel(channel_id) or cat_key in day_sent:
+                continue
+            if not _in_send_window(now, send_time):
                 continue
             cat_data = categories.get(cat_key)
             if not isinstance(cat_data, dict):
@@ -243,14 +252,14 @@ def tick(now: datetime) -> None:
             if not cat_data.get("highlights") and not cat_data.get("items"):
                 continue
             try:
-                ts = send_category(day_str, cat_key, cat_data, str(raw_channel).strip())
+                ts = send_category(day_str, cat_key, cat_data, channel_id)
                 day_sent[cat_key] = {
-                    "channel": str(raw_channel).strip(),
+                    "channel": channel_id,
                     "ts": ts,
                     "sent_at": now.isoformat(timespec="seconds"),
                 }
                 changed = True
-                core.log(f"일일 브리핑 발송 완료: {day_str} [{cat_key}] -> {raw_channel}")
+                core.log(f"일일 브리핑 발송 완료: {day_str} [{cat_key}] -> {channel_id}")
             except Exception as exc:
                 core.log(f"일일 브리핑 발송 실패({cat_key}): {exc}")
         if changed:
