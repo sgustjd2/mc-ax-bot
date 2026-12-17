@@ -26,6 +26,7 @@ CATEGORY_DEFAULTS: dict[str, tuple[str, str]] = {
     "ai_general": ("🤖", "AI 일반 · 산업 동향"),
     "events": ("📅", "행사 · 컨퍼런스"),
     "dinner": ("🍳", "오늘의 퇴근 후 저녁 레시피"),
+    "popup": ("🎪", "팝업스토어 · 브랜드 이벤트 알림"),
 }
 
 
