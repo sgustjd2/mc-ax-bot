@@ -40,27 +40,28 @@ class FortuneTest(BotTestCase):
             "celebrated": {},
             "prompted": [],
         })
-        # 09:29에는 발송 안 함
-        fortune.fortune_tick(datetime(2026, 12, 18, 9, 29, tzinfo=core.KST))
-        self.assertEqual(api.call_count, 0)
+        with mock.patch.dict(core.CONFIG, {"fortune_channel": ""}, clear=False):
+            # 09:29에는 발송 안 함
+            fortune.fortune_tick(datetime(2026, 12, 18, 9, 29, tzinfo=core.KST))
+            self.assertEqual(api.call_count, 0)
 
-        # 09:30 정시: U1·U2는 운세 DM, U3는 생일 등록 안내 DM
-        fortune.fortune_tick(datetime(2026, 12, 18, 9, 30, tzinfo=core.KST))
-        posts = [c.args[1] for c in api.call_args_list if c.args[0] == "chat.postMessage"]
-        self.assertEqual({p["channel"] for p in posts}, {"U1", "U2", "U3"})
-        u3_msg = json.dumps(next(p["blocks"] for p in posts if p["channel"] == "U3"), ensure_ascii=False)
-        self.assertIn("bday_open_modal", u3_msg)
+            # 09:30 정시: U1·U2는 운세 DM, U3는 생일 등록 안내 DM
+            fortune.fortune_tick(datetime(2026, 12, 18, 9, 30, tzinfo=core.KST))
+            posts = [c.args[1] for c in api.call_args_list if c.args[0] == "chat.postMessage"]
+            self.assertEqual({p["channel"] for p in posts}, {"U1", "U2", "U3"})
+            u3_msg = json.dumps(next(p["blocks"] for p in posts if p["channel"] == "U3"), ensure_ascii=False)
+            self.assertIn("bday_open_modal", u3_msg)
 
-        # 같은 날 재실행 시 중복 발송 안 함
-        api.reset_mock()
-        fortune.fortune_tick(datetime(2026, 12, 18, 10, 5, tzinfo=core.KST))
-        posts2 = [c.args[1] for c in api.call_args_list if c.args[0] == "chat.postMessage"]
-        self.assertEqual(len(posts2), 0)
+            # 같은 날 재실행 시 중복 발송 안 함
+            api.reset_mock()
+            fortune.fortune_tick(datetime(2026, 12, 18, 9, 35, tzinfo=core.KST))
+            posts2 = [c.args[1] for c in api.call_args_list if c.args[0] == "chat.postMessage"]
+            self.assertEqual(len(posts2), 0)
 
-        # 공휴일(12/25)에는 발송 안 함
-        api.reset_mock()
-        fortune.fortune_tick(datetime(2026, 12, 25, 10, 0, tzinfo=core.KST))
-        self.assertEqual(api.call_count, 0)
+            # 공휴일(12/25)에는 발송 안 함
+            api.reset_mock()
+            fortune.fortune_tick(datetime(2026, 12, 25, 10, 0, tzinfo=core.KST))
+            self.assertEqual(api.call_count, 0)
 
     @mock.patch.object(core, "slack_api", side_effect=lambda m, d: {"members": [
         {"id": "U1", "is_bot": False, "deleted": False},
