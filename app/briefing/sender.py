@@ -18,7 +18,7 @@ DEFAULT_SEND_TIME = "09:00"
 RETRY_WINDOW_MINUTES = 90
 MAX_SECTION_CHARS = 2800
 MAX_BLOCKS_PER_MSG = 45
-MAX_MAIN_ITEMS = 4
+MAX_MAIN_ITEMS = 6
 
 CATEGORY_DEFAULTS: dict[str, tuple[str, str]] = {
     "dev": ("💻", "개발 · AI 엔지니어링"),
@@ -219,7 +219,10 @@ def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[s
     note = core.esc(cat_data.get("note", ""))
     ctx_parts = ["💛 오늘도 수고 많으셨어요!" if is_dinner else f"기준일: {day_str}"]
     if items:
-        ctx_parts.append(f"총 {len(items)}가지 메뉴 · 전체 레시피는 스레드 확인" if is_dinner else f"총 {len(items)}건 · 상세 내용과 전체 링크는 스레드 확인")
+        count_label = f"총 {len(items)}가지 메뉴" if is_dinner else f"총 {len(items)}건"
+        if len(items) > MAX_MAIN_ITEMS:
+            count_label += " · 추가 항목은 스레드 확인"
+        ctx_parts.append(count_label)
     if note:
         ctx_parts.append(note)
     blocks.append({"type": "divider"})
@@ -304,11 +307,12 @@ def recipe_modal(day_str: str, idx: int) -> dict[str, Any]:
 
 
 def thread_block_batches(cat_data: dict[str, Any], *, cat_key: str = "") -> list[list[dict[str, Any]]]:
-    """스레드 답글로 올릴 상세 항목 블록 배치 목록을 만든다."""
+    """메인 카드에 다 못 실은 추가 항목만 스레드 답글 블록 배치로 만든다."""
     items = [it for it in (cat_data.get("items") or []) if isinstance(it, dict)]
-    if not items:
+    overflow = items[MAX_MAIN_ITEMS:]
+    if not overflow:
         return []
-    lines = [_format_item_line(it, detailed=True, cat_key=cat_key) for it in items]
+    lines = [_format_item_line(it, detailed=True, cat_key=cat_key) for it in overflow]
     chunks = _chunk_lines(lines, max_chars=MAX_SECTION_CHARS)
     sections = [{"type": "section", "text": {"type": "mrkdwn", "text": chunk}} for chunk in chunks]
     return [sections[i : i + MAX_BLOCKS_PER_MSG] for i in range(0, len(sections), MAX_BLOCKS_PER_MSG)]

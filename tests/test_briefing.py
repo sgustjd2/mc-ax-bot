@@ -98,16 +98,15 @@ class BriefingTest(BotTestCase):
             briefing.tick(datetime(2026, 12, 17, 8, 59, tzinfo=core.KST))
             self.assertEqual(api.call_count, 0)
 
-            # 09:00 정시: dev/design/ai_general 각각 메인(1) + 스레드(1) = 6회 호출
+            # 09:00 정시: 6건 이하 카테고리는 메인 카드에만 올리고 중복 스레드 답글을 달지 않음
             briefing.tick(datetime(2026, 12, 17, 9, 0, tzinfo=core.KST))
-            self.assertEqual(api.call_count, 6)
+            self.assertEqual(api.call_count, 3)
             dev_main_payload = api.call_args_list[0].args[1]
             self.assertIn("🔥 *[중요]*", json.dumps(dev_main_payload["blocks"], ensure_ascii=False))
             channels_called = [c.args[1]["channel"] for c in api.call_args_list if "thread_ts" not in c.args[1]]
             self.assertEqual(channels_called, ["C_DEV_1", "C_DESIGN_1", "C_AI_1"])
             thread_calls = [c.args[1] for c in api.call_args_list if "thread_ts" in c.args[1]]
-            self.assertEqual(len(thread_calls), 3)
-            self.assertTrue(all(t["thread_ts"] == "100.1" for t in thread_calls))
+            self.assertEqual(len(thread_calls), 0)
 
             # 같은 날 다시 tick 돌아도 중복 발송 안 함
             api.reset_mock()
@@ -154,7 +153,7 @@ class BriefingTest(BotTestCase):
     def test_thread_chunking_respects_limit(self):
         long_items = [
             {"title": f"항목 {i}", "summary": "가" * 1000, "url": "https://example.com", "tag": "태그", "source": "출처"}
-            for i in range(6)
+            for i in range(9)
         ]
         batches = briefing.thread_block_batches({"items": long_items})
         self.assertGreaterEqual(len(batches), 1)
