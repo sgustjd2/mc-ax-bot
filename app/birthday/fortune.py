@@ -60,6 +60,14 @@ RELATION_POOL = [
 
 LUCKY_COLORS = ["스카이 블루", "세이지 그린", "크림 옐로우", "라벤더", "코랄 피치", "네이비", "민트", "로즈 핑크"]
 LUCKY_ITEMS = ["따뜻한 아메리카노", "달달한 초콜릿", "깔끔한 메모지", "향기로운 핸드크림", "이어폰 플레이리스트", "시원한 물 한 컵"]
+LUCKY_TIMES = ["오전 10시~11시", "오전 11시~12시", "오후 1시~2시", "오후 3시~4시", "오후 4시~5시", "퇴근 직전"]
+CAUTIONS = [
+    "오전 중 급한 답장은 한 번 더 읽어보고 보내기",
+    "충동 결제 전 10초만 고민하기",
+    "회의 중 메모 없이 넘기지 않기",
+    "카페인 과다 섭취 주의하고 물 한 잔 챙기기",
+    "어깨·목 스트레칭으로 오후 피로 미리 풀기",
+]
 
 
 def load() -> dict[str, Any]:
@@ -68,9 +76,9 @@ def load() -> dict[str, Any]:
 
 def save(data: dict[str, Any]) -> None:
     FORTUNE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    date_keys = sorted(k for k in data if k != "prompted")
+    date_keys = sorted(k for k in data if k not in {"prompted", "channel_sent"})
     if len(date_keys) > 30:
-        keep = set(date_keys[-30:]) | {"prompted"}
+        keep = set(date_keys[-30:]) | {"prompted", "channel_sent"}
         data = {k: v for k, v in data.items() if k in keep}
     tmp = FORTUNE_PATH.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
@@ -106,6 +114,8 @@ def build_fortune(uid: str, month: int, day: int, today: date) -> dict[str, Any]
         "lucky_color": _pick(seed, 23, LUCKY_COLORS),
         "lucky_item": _pick(seed, 29, LUCKY_ITEMS),
         "lucky_number": 1 + ((seed >> 35) % 9),
+        "lucky_time": _pick(seed, 41, LUCKY_TIMES),
+        "caution": _pick(seed, 47, CAUTIONS),
     }
 
 
@@ -146,16 +156,93 @@ def _missing_birthday_blocks(uid: str) -> tuple[str, list[dict[str, Any]]]:
     return text, blocks
 
 
+def channel_fortune_blocks(
+    users: dict[str, Any],
+    missing_uids: list[str],
+    today: date,
+) -> tuple[str, list[dict[str, Any]]]:
+    """등록된 모든 팀원의 오늘의 운세를 점수 높은 순으로 정렬해 채널용 블록을 만든다."""
+    ranked: list[tuple[int, str, int, int, dict[str, Any]]] = []
+    for uid, info in users.items():
+        month = int((info or {}).get("month") or 0)
+        day = int((info or {}).get("day") or 0)
+        if not (1 <= month <= 12 and 1 <= day <= 31):
+            continue
+        f = build_fortune(uid, month, day, today)
+        ranked.append((f["score"], uid, month, day, f))
+    ranked.sort(key=lambda row: (-row[0], row[1]))
+
+    mm_dd = f"{today.month:02d}/{today.day:02d}"
+    header = f"🔮 오늘의 운세 랭킹 ({mm_dd})"
+    blocks: list[dict[str, Any]] = [
+        {"type": "header", "text": {"type": "plain_text", "text": header, "emoji": True}},
+    ]
+    medals = ["🥇", "🥈", "🥉"]
+    for idx, (score, uid, _m, _d, f) in enumerate(ranked):
+        rank_badge = medals[idx] if idx < 3 else f"*{idx + 1}위*"
+        entry = (
+            f"{rank_badge} <@{uid}> · *{score}점* {f['stars']} ({f['zodiac_emoji']} {f['zodiac_name']})\n\n"
+            f"• *✨ 총운:* {f['overall']}\n"
+            f"• *💼 업무·금전:* {f['work']}\n"
+            f"• *💛 대인·애정:* {f['relation']}\n"
+            f"• *🍀 행운:* 컬러 `{f['lucky_color']}` · 아이템 `{f['lucky_item']}` · 숫자 `{f['lucky_number']}` · 시간 `{f['lucky_time']}`\n"
+            f"• *⚠️ 오늘의 팁:* {f['caution']}"
+        )
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": entry}})
+        blocks.append({"type": "divider"})
+
+    if missing_uids:
+        who = ", ".join(f"<@{u}>" for u in missing_uids)
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"🎂 아직 생일이 등록되지 않은 분: {who}\n생일을 등록하면 내일부터 운세 랭킹에 함께 올라가요!"}})
+        blocks.append({"type": "actions", "elements": [
+            {"type": "button", "action_id": "bday_open_modal", "style": "primary",
+             "text": {"type": "plain_text", "text": "🎂 내 생일 등록하기", "emoji": True}},
+        ]})
+
+    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "평일 오전 9시 30분 · 점수순 오늘의 운세 (재미로 가볍게 참고해 주세요!)"}]})
+    return header, blocks
+
+
 def fortune_tick(now: datetime) -> None:
-    """평일 오전 10시(공휴일 제외)에 생일이 등록된 팀원에게는 오늘의 운세를, 미등록 팀원에게는 등록 안내를 DM으로 보낸다."""
+    """평일 오전 9시 30분(공휴일 제외)에 오늘의 운세를 채널(또는 개인 DM)로 보낸다."""
     if now.weekday() >= 5 or briefing.is_korean_holiday(now.date()):
         return
     if not FORTUNE_AT <= (now.hour, now.minute) < FORTUNE_UNTIL:
         return
     users = birthday.load().get("users") or {}
     day_str = now.date().isoformat()
+    fortune_ch = str(core.CONFIG.get("fortune_channel") or "").strip()
+    if fortune_ch.startswith("C000000"):
+        fortune_ch = ""
+
     with _lock:
         sent = load()
+        if fortune_ch:
+            channel_sent = set(sent.get("channel_sent", []))
+            if day_str in channel_sent or not users:
+                return
+            try:
+                members = (core.slack_api("users.list", {}) or {}).get("members") or []
+            except Exception:
+                members = []
+            missing = [
+                str(m.get("id"))
+                for m in members
+                if m.get("id") and m.get("id") != "USLACKBOT"
+                and not m.get("deleted") and not m.get("is_bot")
+                and m.get("id") not in users
+            ]
+            fallback, blocks = channel_fortune_blocks(users, missing, now.date())
+            try:
+                core.slack_api("chat.postMessage", {"channel": fortune_ch, "text": fallback, "blocks": blocks})
+                channel_sent.add(day_str)
+                sent["channel_sent"] = sorted(channel_sent)[-30:]
+                save(sent)
+                core.log(f"오늘의 운세 채널 게시 완료 → {fortune_ch}")
+            except Exception as exc:
+                core.log(f"오늘의 운세 채널 게시 실패: {exc}")
+            return
+
         already = set(sent.get(day_str, []))
         prompted = set(sent.get("prompted", []))
         changed = False
