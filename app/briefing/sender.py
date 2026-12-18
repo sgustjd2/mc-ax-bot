@@ -342,10 +342,14 @@ def send_category(day_str: str, cat_key: str, cat_data: dict[str, Any], channel_
     return main_ts
 
 
-def _parse_channel_entry(raw_entry: Any, default_send_time: str) -> tuple[str, str]:
+def _parse_channel_entry(raw_entry: Any, default_send_time: str) -> tuple[str, str, list[int] | None]:
     if isinstance(raw_entry, dict):
-        return str(raw_entry.get("channel") or "").strip(), str(raw_entry.get("send_time") or default_send_time).strip()
-    return str(raw_entry or "").strip(), default_send_time
+        cid = str(raw_entry.get("channel") or "").strip()
+        st = str(raw_entry.get("send_time") or default_send_time).strip()
+        raw_days = raw_entry.get("weekdays")
+        days = [int(d) for d in raw_days] if isinstance(raw_days, list) else None
+        return cid, st, days
+    return str(raw_entry or "").strip(), default_send_time, None
 
 
 def tick(now: datetime) -> None:
@@ -377,8 +381,10 @@ def tick(now: datetime) -> None:
         day_sent = sent.setdefault(day_str, {})
         changed = False
         for cat_key, raw_entry in channels.items():
-            channel_id, send_time = _parse_channel_entry(raw_entry, default_send_time)
+            channel_id, send_time, allowed_days = _parse_channel_entry(raw_entry, default_send_time)
             if not _is_valid_channel(channel_id) or cat_key in day_sent:
+                continue
+            if allowed_days is not None and now.weekday() not in allowed_days:
                 continue
             if not _in_send_window(now, send_time):
                 continue
