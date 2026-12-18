@@ -40,12 +40,12 @@ class FortuneTest(BotTestCase):
             "celebrated": {},
             "prompted": [],
         })
-        # 09:59에는 발송 안 함
-        fortune.fortune_tick(datetime(2026, 12, 18, 9, 59, tzinfo=core.KST))
+        # 09:29에는 발송 안 함
+        fortune.fortune_tick(datetime(2026, 12, 18, 9, 29, tzinfo=core.KST))
         self.assertEqual(api.call_count, 0)
 
-        # 10:00 정시: U1·U2는 운세 DM, U3는 생일 등록 안내 DM
-        fortune.fortune_tick(datetime(2026, 12, 18, 10, 0, tzinfo=core.KST))
+        # 09:30 정시: U1·U2는 운세 DM, U3는 생일 등록 안내 DM
+        fortune.fortune_tick(datetime(2026, 12, 18, 9, 30, tzinfo=core.KST))
         posts = [c.args[1] for c in api.call_args_list if c.args[0] == "chat.postMessage"]
         self.assertEqual({p["channel"] for p in posts}, {"U1", "U2", "U3"})
         u3_msg = json.dumps(next(p["blocks"] for p in posts if p["channel"] == "U3"), ensure_ascii=False)

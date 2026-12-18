@@ -13,7 +13,7 @@ from app.briefing import sender as briefing
 
 FORTUNE_PATH = core.ROOT / "data" / "fortunes.json"
 _lock = threading.RLock()
-FORTUNE_AT, FORTUNE_UNTIL = (10, 0), (11, 30)
+FORTUNE_AT, FORTUNE_UNTIL = (9, 30), (11, 30)
 
 ZODIAC_SIGNS: list[tuple[tuple[int, int], str, str]] = [
     ((1, 19), "♑", "염소자리"),
@@ -126,7 +126,7 @@ def fortune_blocks(uid: str, month: int, day: int, today: date) -> tuple[str, li
             {"type": "mrkdwn", "text": f"*🎨 행운의 컬러*\n{f['lucky_color']}"},
             {"type": "mrkdwn", "text": f"*🍀 행운의 아이템*\n{f['lucky_item']} (숫자 {f['lucky_number']})"},
         ]},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🎂 등록된 생일({month}월 {day}일 · {f['zodiac_name']}) 기준 · 평일 오전 10시 개인 DM"}]},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🎂 등록된 생일({month}월 {day}일 · {f['zodiac_name']}) 기준 · 평일 오전 9시 30분 개인 DM"}]},
     ]
     return header, blocks
 
@@ -136,7 +136,7 @@ def _missing_birthday_blocks(uid: str) -> tuple[str, list[dict[str, Any]]]:
     blocks = [
         {"type": "section", "text": {"type": "mrkdwn", "text": (
             f"🎂 *<@{uid}> 님, 아직 생일이 등록되어 있지 않아요!*\n\n"
-            "생일을 등록해 두시면 평일 오전 10시마다 별자리 기반 *오늘의 운세*를 DM으로 챙겨드릴게요 🔮"
+            "생일을 등록해 두시면 평일 오전 9시 30분마다 별자리 기반 *오늘의 운세*를 DM으로 챙겨드릴게요 🔮"
         )}},
         {"type": "actions", "elements": [
             {"type": "button", "action_id": "bday_open_modal", "style": "primary",
