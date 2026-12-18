@@ -6,6 +6,7 @@
   },
   "district": "중구",
   "coffee_channel": "C000000000",
+  "fortune_channel": "C000000000",
   "briefing": {
     "enabled": false,
     "send_time": "09:00",

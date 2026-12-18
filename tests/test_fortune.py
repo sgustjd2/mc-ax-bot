@@ -61,3 +61,34 @@ class FortuneTest(BotTestCase):
         api.reset_mock()
         fortune.fortune_tick(datetime(2026, 12, 25, 10, 0, tzinfo=core.KST))
         self.assertEqual(api.call_count, 0)
+
+    @mock.patch.object(core, "slack_api", side_effect=lambda m, d: {"members": [
+        {"id": "U1", "is_bot": False, "deleted": False},
+        {"id": "U2", "is_bot": False, "deleted": False},
+        {"id": "U3", "is_bot": False, "deleted": False},
+    ]} if m == "users.list" else {"ok": True, "ts": "20.1"})
+    def test_fortune_channel_posts_ranked_list_once(self, api):
+        birthday.save({
+            "users": {
+                "U1": {"month": 12, "day": 10},
+                "U2": {"month": 3, "day": 15},
+            },
+            "celebrated": {},
+            "prompted": [],
+        })
+        with mock.patch.dict(core.CONFIG, {"fortune_channel": "C_FORTUNE"}, clear=False):
+            fortune.fortune_tick(datetime(2026, 12, 18, 9, 30, tzinfo=core.KST))
+            posts = [c.args[1] for c in api.call_args_list if c.args[0] == "chat.postMessage"]
+            self.assertEqual(len(posts), 1)
+            self.assertEqual(posts[0]["channel"], "C_FORTUNE")
+            body = json.dumps(posts[0]["blocks"], ensure_ascii=False)
+            self.assertIn("🥇", body)
+            self.assertIn("🥈", body)
+            self.assertIn("U3", body)
+            self.assertIn("bday_open_modal", body)
+
+            # 같은 날 재실행 시 중복 게시 안 함
+            api.reset_mock()
+            fortune.fortune_tick(datetime(2026, 12, 18, 9, 35, tzinfo=core.KST))
+            posts2 = [c.args[1] for c in api.call_args_list if c.args[0] == "chat.postMessage"]
+            self.assertEqual(len(posts2), 0)
