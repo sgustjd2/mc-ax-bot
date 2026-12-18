@@ -132,7 +132,7 @@ def _format_link(title: str, url: str) -> str:
 
 def _format_item_line(item: dict[str, Any], *, detailed: bool = False, cat_key: str = "") -> str:
     if item.get("important"):
-        important = "🌟 *[오늘의 원픽]* " if cat_key == "dinner" else "🔥 *[중요]* "
+        important = "*[오늘의 원픽]* " if cat_key == "dinner" else "*[중요]* "
     else:
         important = ""
     tag = core.esc(item.get("tag", ""))
@@ -141,11 +141,11 @@ def _format_item_line(item: dict[str, Any], *, detailed: bool = False, cat_key: 
     summary = core.esc(item.get("summary", ""))
     if "필수 재료:" in summary:
         summary = (
-            summary.replace("\n필수 재료:", "\n  🛒 *필수 재료:*")
-            .replace(" 필수 재료:", "\n  🛒 *필수 재료:*")
+            summary.replace("\n필수 재료:", "\n  *필수 재료:*")
+            .replace(" 필수 재료:", "\n  *필수 재료:*")
         )
         if summary.startswith("필수 재료:"):
-            summary = "🛒 *필수 재료:*" + summary[len("필수 재료:") :]
+            summary = "*필수 재료:*" + summary[len("필수 재료:") :]
     source = core.esc(item.get("source", ""))
     parts = [f"• {important}{prefix}{link}"]
     if summary:
@@ -189,14 +189,14 @@ def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[s
     is_dinner = cat_key == "dinner"
     highlights = [core.esc(h) for h in (cat_data.get("highlights") or []) if str(h).strip()]
     if highlights:
-        hl_heading = "*🏡 오늘의 추천 & 퇴근길 장보기 🛒*" if is_dinner else "*📌 핵심 요약*"
+        hl_heading = "*오늘의 추천 & 퇴근길 장보기*" if is_dinner else "*핵심 요약*"
         hl_text = f"{hl_heading}\n\n" + "\n\n".join(f"• {h}" for h in highlights[:5])
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(hl_text)}})
 
     items = [it for it in (cat_data.get("items") or []) if isinstance(it, dict)]
     if items:
         preview_lines = [_format_item_line(it, detailed=False, cat_key=cat_key) for it in items[:MAX_MAIN_ITEMS]]
-        items_heading = "*🍽️ 퇴근 후 뚝딱! 추천 저녁 메뉴*" if is_dinner else "*🔗 주요 소식*"
+        items_heading = "*퇴근 후 추천 저녁 메뉴*" if is_dinner else "*주요 소식*"
         items_text = f"{items_heading}\n\n" + "\n\n".join(preview_lines)
         blocks.append({"type": "divider"})
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": _clip(items_text)}})
@@ -204,20 +204,20 @@ def main_blocks(day_str: str, cat_key: str, cat_data: dict[str, Any]) -> tuple[s
             buttons = []
             for idx, it in enumerate(items[:MAX_MAIN_ITEMS]):
                 label = str(it.get("title") or f"메뉴 {idx + 1}").strip()
-                btn_text = f"📖 {label} 레시피"
+                btn_text = f"{label} 레시피"
                 if len(btn_text) > 75:
                     btn_text = btn_text[:74] + "…"
                 buttons.append({
                     "type": "button",
                     "action_id": f"briefing_recipe_{idx}",
                     "value": json.dumps({"date": day_str, "idx": idx}, ensure_ascii=False),
-                    "text": {"type": "plain_text", "text": btn_text, "emoji": True},
+                    "text": {"type": "plain_text", "text": btn_text},
                 })
             if buttons:
                 blocks.append({"type": "actions", "elements": buttons})
 
     note = core.esc(cat_data.get("note", ""))
-    ctx_parts = ["💛 오늘도 수고 많으셨어요!" if is_dinner else f"기준일: {day_str}"]
+    ctx_parts = ["오늘도 수고 많으셨어요!" if is_dinner else f"기준일: {day_str}"]
     if items:
         count_label = f"총 {len(items)}가지 메뉴" if is_dinner else f"총 {len(items)}건"
         if len(items) > MAX_MAIN_ITEMS:

@@ -172,23 +172,23 @@ def fortune_detail_modal(uid: str, day_str: str) -> dict[str, Any]:
     f = build_fortune(uid, month, day, today)
     blocks = [
         {"type": "section", "text": {"type": "mrkdwn", "text": (
-            f"<@{uid}> 님의 오늘 행운 지수는 *{f['score']}점* {f['stars']} ({f['zodiac_emoji']} {f['zodiac_name']}) 이에요!\n\n"
-            f"• *✨ 오늘의 총운*\n  {f['overall']}\n\n"
-            f"• *💼 업무 · 금전운*\n  {f['work']}\n\n"
-            f"• *💛 대인 · 애정운*\n  {f['relation']}"
+            f"<@{uid}> 님의 오늘 행운 지수는 *{f['score']}점* ({f['zodiac_name']}) 이에요.\n\n"
+            f"• *오늘의 총운*\n  {f['overall']}\n\n"
+            f"• *업무 · 금전운*\n  {f['work']}\n\n"
+            f"• *대인 · 애정운*\n  {f['relation']}"
         )}},
         {"type": "divider"},
         {"type": "section", "fields": [
-            {"type": "mrkdwn", "text": f"*🎨 행운의 컬러*\n{f['lucky_color']}"},
-            {"type": "mrkdwn", "text": f"*🍀 행운의 아이템*\n{f['lucky_item']} (숫자 {f['lucky_number']})"},
-            {"type": "mrkdwn", "text": f"*⏰ 행운의 시간대*\n{f['lucky_time']}"},
-            {"type": "mrkdwn", "text": f"*⚠️ 오늘의 팁*\n{f['caution']}"},
+            {"type": "mrkdwn", "text": f"*행운의 컬러*\n{f['lucky_color']}"},
+            {"type": "mrkdwn", "text": f"*행운의 아이템*\n{f['lucky_item']} (숫자 {f['lucky_number']})"},
+            {"type": "mrkdwn", "text": f"*행운의 시간대*\n{f['lucky_time']}"},
+            {"type": "mrkdwn", "text": f"*오늘의 팁*\n{f['caution']}"},
         ]},
-        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🎂 {month}월 {day}일 · {f['zodiac_name']} 기준 ({today.isoformat()})"}]},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"{month}월 {day}일 · {f['zodiac_name']} 기준 ({today.isoformat()})"}]},
     ]
     return {
         "type": "modal",
-        "title": {"type": "plain_text", "text": f"🔮 {f['zodiac_name']} 운세", "emoji": True},
+        "title": {"type": "plain_text", "text": f"{f['zodiac_name']} 운세"},
         "close": {"type": "plain_text", "text": "닫기"},
         "blocks": blocks,
     }
@@ -213,27 +213,25 @@ def channel_fortune_blocks(
     ranked.sort(key=lambda row: (-row[0], row[1]))
 
     mm_dd = f"{today.month:02d}/{today.day:02d}"
-    header = f"🔮 오늘의 운세 랭킹 ({mm_dd})"
+    header = f"오늘의 운세 랭킹 ({mm_dd})"
     blocks: list[dict[str, Any]] = [
-        {"type": "header", "text": {"type": "plain_text", "text": header, "emoji": True}},
+        {"type": "header", "text": {"type": "plain_text", "text": header}},
     ]
-    medals = ["🥇", "🥈", "🥉"]
     rank_lines: list[str] = []
     buttons: list[dict[str, Any]] = []
     name_map = names or {}
     day_str = today.isoformat()
     for idx, (score, uid, _m, _d, f) in enumerate(ranked):
-        rank_badge = medals[idx] if idx < 3 else f"*{idx + 1}위*"
-        rank_lines.append(f"{rank_badge}  <@{uid}>  ·  *{score}점* {f['stars']}  ({f['zodiac_emoji']} {f['zodiac_name']})")
+        rank_lines.append(f"*{idx + 1}위*  <@{uid}>  ·  *{score}점* ({f['zodiac_name']})")
         label = (name_map.get(uid) or f"{idx + 1}위").strip()
-        btn_text = f"🔮 {label} 운세 보기"
+        btn_text = f"{label} 운세 보기"
         if len(btn_text) > 75:
             btn_text = btn_text[:74] + "…"
         buttons.append({
             "type": "button",
             "action_id": f"fortune_detail_{idx}",
             "value": json.dumps({"uid": uid, "date": day_str}, ensure_ascii=False),
-            "text": {"type": "plain_text", "text": btn_text, "emoji": True},
+            "text": {"type": "plain_text", "text": btn_text},
         })
 
     if rank_lines:
@@ -244,13 +242,13 @@ def channel_fortune_blocks(
     if missing_uids:
         blocks.append({"type": "divider"})
         who = ", ".join(f"<@{u}>" for u in missing_uids)
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"🎂 아직 생일이 등록되지 않은 분: {who}\n생일을 등록하면 내일부터 운세 랭킹에 함께 올라가요!"}})
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"생일 미등록: {who}\n생일을 등록하면 내일부터 운세 랭킹에 함께 올라가요."}})
         blocks.append({"type": "actions", "elements": [
             {"type": "button", "action_id": "bday_open_modal", "style": "primary",
-             "text": {"type": "plain_text", "text": "🎂 내 생일 등록하기", "emoji": True}},
+             "text": {"type": "plain_text", "text": "내 생일 등록하기"}},
         ]})
 
-    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "평일 오전 9시 30분 · 아래 버튼을 눌러 내 상세 운세와 행운 팁을 확인하세요!"}]})
+    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "평일 오전 9시 30분 · 아래 버튼을 눌러 상세 운세와 행운 팁을 확인하세요."}]})
     return header, blocks
 
 

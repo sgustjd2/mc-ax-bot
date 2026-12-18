@@ -102,7 +102,7 @@ class BriefingTest(BotTestCase):
             briefing.tick(datetime(2026, 12, 17, 9, 0, tzinfo=core.KST))
             self.assertEqual(api.call_count, 3)
             dev_main_payload = api.call_args_list[0].args[1]
-            self.assertIn("🔥 *[중요]*", json.dumps(dev_main_payload["blocks"], ensure_ascii=False))
+            self.assertIn("*[중요]*", json.dumps(dev_main_payload["blocks"], ensure_ascii=False))
             channels_called = [c.args[1]["channel"] for c in api.call_args_list if "thread_ts" not in c.args[1]]
             self.assertEqual(channels_called, ["C_DEV_1", "C_DESIGN_1", "C_AI_1"])
             thread_calls = [c.args[1] for c in api.call_args_list if "thread_ts" in c.args[1]]
@@ -187,8 +187,8 @@ class BriefingTest(BotTestCase):
             main_channels = [c.args[1]["channel"] for c in api.call_args_list if "thread_ts" not in c.args[1]]
             self.assertEqual(main_channels, ["C_DINNER_1"])
             dinner_blocks_json = json.dumps(api.call_args_list[0].args[1]["blocks"], ensure_ascii=False)
-            self.assertIn("🌟 *[오늘의 원픽]*", dinner_blocks_json)
-            self.assertIn("\\n  🛒 *필수 재료:*", dinner_blocks_json)
+            self.assertIn("*[오늘의 원픽]*", dinner_blocks_json)
+            self.assertIn("\\n  *필수 재료:*", dinner_blocks_json)
             self.assertIn("briefing_recipe_0", dinner_blocks_json)
 
     @mock.patch.object(core, "open_view")
