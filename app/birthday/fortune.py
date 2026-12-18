@@ -156,12 +156,52 @@ def _missing_birthday_blocks(uid: str) -> tuple[str, list[dict[str, Any]]]:
     return text, blocks
 
 
+def fortune_detail_modal(uid: str, day_str: str) -> dict[str, Any]:
+    """채널 버튼 클릭 시 해당 팀원의 오늘의 운세 상세 내용을 Slack 모달로 보여준다."""
+    today = date.fromisoformat(day_str) if day_str else datetime.now(core.KST).date()
+    info = birthday.get_birthday(uid) or {}
+    month = int(info.get("month") or 0)
+    day = int(info.get("day") or 0)
+    if not (1 <= month <= 12 and 1 <= day <= 31):
+        return {
+            "type": "modal",
+            "title": {"type": "plain_text", "text": "🔮 오늘의 운세", "emoji": True},
+            "close": {"type": "plain_text", "text": "닫기"},
+            "blocks": [{"type": "section", "text": {"type": "mrkdwn", "text": f"<@{uid}> 님의 생일 정보가 등록되어 있지 않아요."}}],
+        }
+    f = build_fortune(uid, month, day, today)
+    blocks = [
+        {"type": "section", "text": {"type": "mrkdwn", "text": (
+            f"<@{uid}> 님의 오늘 행운 지수는 *{f['score']}점* {f['stars']} ({f['zodiac_emoji']} {f['zodiac_name']}) 이에요!\n\n"
+            f"• *✨ 오늘의 총운*\n  {f['overall']}\n\n"
+            f"• *💼 업무 · 금전운*\n  {f['work']}\n\n"
+            f"• *💛 대인 · 애정운*\n  {f['relation']}"
+        )}},
+        {"type": "divider"},
+        {"type": "section", "fields": [
+            {"type": "mrkdwn", "text": f"*🎨 행운의 컬러*\n{f['lucky_color']}"},
+            {"type": "mrkdwn", "text": f"*🍀 행운의 아이템*\n{f['lucky_item']} (숫자 {f['lucky_number']})"},
+            {"type": "mrkdwn", "text": f"*⏰ 행운의 시간대*\n{f['lucky_time']}"},
+            {"type": "mrkdwn", "text": f"*⚠️ 오늘의 팁*\n{f['caution']}"},
+        ]},
+        {"type": "context", "elements": [{"type": "mrkdwn", "text": f"🎂 {month}월 {day}일 · {f['zodiac_name']} 기준 ({today.isoformat()})"}]},
+    ]
+    return {
+        "type": "modal",
+        "title": {"type": "plain_text", "text": f"🔮 {f['zodiac_name']} 운세", "emoji": True},
+        "close": {"type": "plain_text", "text": "닫기"},
+        "blocks": blocks,
+    }
+
+
 def channel_fortune_blocks(
     users: dict[str, Any],
     missing_uids: list[str],
     today: date,
+    *,
+    names: dict[str, str] | None = None,
 ) -> tuple[str, list[dict[str, Any]]]:
-    """등록된 모든 팀원의 오늘의 운세를 점수 높은 순으로 정렬해 채널용 블록을 만든다."""
+    """등록된 모든 팀원의 오늘의 운세 순위만 깔끔하게 보여주고 하단 버튼으로 상세 모달을 연다."""
     ranked: list[tuple[int, str, int, int, dict[str, Any]]] = []
     for uid, info in users.items():
         month = int((info or {}).get("month") or 0)
@@ -178,20 +218,31 @@ def channel_fortune_blocks(
         {"type": "header", "text": {"type": "plain_text", "text": header, "emoji": True}},
     ]
     medals = ["🥇", "🥈", "🥉"]
+    rank_lines: list[str] = []
+    buttons: list[dict[str, Any]] = []
+    name_map = names or {}
+    day_str = today.isoformat()
     for idx, (score, uid, _m, _d, f) in enumerate(ranked):
         rank_badge = medals[idx] if idx < 3 else f"*{idx + 1}위*"
-        entry = (
-            f"{rank_badge} <@{uid}> · *{score}점* {f['stars']} ({f['zodiac_emoji']} {f['zodiac_name']})\n\n"
-            f"• *✨ 총운:* {f['overall']}\n"
-            f"• *💼 업무·금전:* {f['work']}\n"
-            f"• *💛 대인·애정:* {f['relation']}\n"
-            f"• *🍀 행운:* 컬러 `{f['lucky_color']}` · 아이템 `{f['lucky_item']}` · 숫자 `{f['lucky_number']}` · 시간 `{f['lucky_time']}`\n"
-            f"• *⚠️ 오늘의 팁:* {f['caution']}"
-        )
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": entry}})
-        blocks.append({"type": "divider"})
+        rank_lines.append(f"{rank_badge}  <@{uid}>  ·  *{score}점* {f['stars']}  ({f['zodiac_emoji']} {f['zodiac_name']})")
+        label = (name_map.get(uid) or f"{idx + 1}위").strip()
+        btn_text = f"🔮 {label} 운세 보기"
+        if len(btn_text) > 75:
+            btn_text = btn_text[:74] + "…"
+        buttons.append({
+            "type": "button",
+            "action_id": f"fortune_detail_{idx}",
+            "value": json.dumps({"uid": uid, "date": day_str}, ensure_ascii=False),
+            "text": {"type": "plain_text", "text": btn_text, "emoji": True},
+        })
+
+    if rank_lines:
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": "\n\n".join(rank_lines)}})
+    for i in range(0, len(buttons), 5):
+        blocks.append({"type": "actions", "elements": buttons[i : i + 5]})
 
     if missing_uids:
+        blocks.append({"type": "divider"})
         who = ", ".join(f"<@{u}>" for u in missing_uids)
         blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"🎂 아직 생일이 등록되지 않은 분: {who}\n생일을 등록하면 내일부터 운세 랭킹에 함께 올라가요!"}})
         blocks.append({"type": "actions", "elements": [
@@ -199,7 +250,7 @@ def channel_fortune_blocks(
              "text": {"type": "plain_text", "text": "🎂 내 생일 등록하기", "emoji": True}},
         ]})
 
-    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "평일 오전 9시 30분 · 점수순 오늘의 운세 (재미로 가볍게 참고해 주세요!)"}]})
+    blocks.append({"type": "context", "elements": [{"type": "mrkdwn", "text": "평일 오전 9시 30분 · 아래 버튼을 눌러 내 상세 운세와 행운 팁을 확인하세요!"}]})
     return header, blocks
 
 
@@ -225,14 +276,17 @@ def fortune_tick(now: datetime) -> None:
                 members = (core.slack_api("users.list", {}) or {}).get("members") or []
             except Exception:
                 members = []
-            missing = [
-                str(m.get("id"))
-                for m in members
-                if m.get("id") and m.get("id") != "USLACKBOT"
-                and not m.get("deleted") and not m.get("is_bot")
-                and m.get("id") not in users
-            ]
-            fallback, blocks = channel_fortune_blocks(users, missing, now.date())
+            names: dict[str, str] = {}
+            missing: list[str] = []
+            for m in members:
+                uid = str(m.get("id") or "")
+                if not uid or uid == "USLACKBOT" or m.get("deleted") or m.get("is_bot"):
+                    continue
+                prof = m.get("profile") or {}
+                names[uid] = str(prof.get("display_name") or m.get("real_name") or prof.get("real_name") or "").strip()
+                if uid not in users:
+                    missing.append(uid)
+            fallback, blocks = channel_fortune_blocks(users, missing, now.date(), names=names)
             try:
                 core.slack_api("chat.postMessage", {"channel": fortune_ch, "text": fallback, "blocks": blocks})
                 channel_sent.add(day_str)

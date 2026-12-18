@@ -5,6 +5,7 @@ from pathlib import Path
 from unittest import mock
 
 from app import core
+from app import router
 from app.birthday import fortune
 from app.birthday import tracker as birthday
 from tests.helpers import BotTestCase
@@ -63,12 +64,13 @@ class FortuneTest(BotTestCase):
             fortune.fortune_tick(datetime(2026, 12, 25, 10, 0, tzinfo=core.KST))
             self.assertEqual(api.call_count, 0)
 
+    @mock.patch.object(core, "open_view")
     @mock.patch.object(core, "slack_api", side_effect=lambda m, d: {"members": [
-        {"id": "U1", "is_bot": False, "deleted": False},
-        {"id": "U2", "is_bot": False, "deleted": False},
-        {"id": "U3", "is_bot": False, "deleted": False},
+        {"id": "U1", "real_name": "민현성", "is_bot": False, "deleted": False},
+        {"id": "U2", "real_name": "김철수", "is_bot": False, "deleted": False},
+        {"id": "U3", "real_name": "이영희", "is_bot": False, "deleted": False},
     ]} if m == "users.list" else {"ok": True, "ts": "20.1"})
-    def test_fortune_channel_posts_ranked_list_once(self, api):
+    def test_fortune_channel_posts_ranked_list_once(self, api, open_view):
         birthday.save({
             "users": {
                 "U1": {"month": 12, "day": 10},
@@ -85,8 +87,22 @@ class FortuneTest(BotTestCase):
             body = json.dumps(posts[0]["blocks"], ensure_ascii=False)
             self.assertIn("🥇", body)
             self.assertIn("🥈", body)
+            self.assertIn("fortune_detail_0", body)
+            self.assertIn("운세 보기", body)
             self.assertIn("U3", body)
             self.assertIn("bday_open_modal", body)
+
+            # 상세보기 버튼 클릭 시 모달 오픈
+            router.on_action({
+                "actions": [{"action_id": "fortune_detail_0", "value": json.dumps({"uid": "U1", "date": "2026-12-18"})}],
+                "trigger_id": "T999",
+                "user": {"id": "U1"},
+                "response_url": "http://r",
+            })
+            self.assertEqual(open_view.call_count, 1)
+            modal_text = json.dumps(open_view.call_args.args[1], ensure_ascii=False)
+            self.assertIn("행운의 시간대", modal_text)
+            self.assertIn("오늘의 팁", modal_text)
 
             # 같은 날 재실행 시 중복 게시 안 함
             api.reset_mock()

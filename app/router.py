@@ -11,6 +11,7 @@ from typing import Any
 
 from app import core
 from app import scheduler
+from app.birthday import fortune
 from app.birthday import tracker as birthday
 from app.briefing import sender as briefing
 from app.coffee import orders
@@ -158,6 +159,9 @@ def on_action(payload: dict[str, Any]) -> None:
         elif aid.startswith("briefing_recipe_"):
             info = json.loads(action.get("value") or "{}")
             core.open_view(payload["trigger_id"], briefing.recipe_modal(info.get("date", ""), int(info.get("idx", 0))))
+        elif aid.startswith("fortune_detail_"):
+            info = json.loads(action.get("value") or "{}")
+            core.open_view(payload["trigger_id"], fortune.fortune_detail_modal(info.get("uid", ""), info.get("date", "")))
         elif aid == "coffee_order_open":
             info = json.loads(action.get("value") or "{}")
             _, msg = orders.open_order((payload.get("channel") or {}).get("id", ""), info.get("host") or user, info.get("title", ""))
