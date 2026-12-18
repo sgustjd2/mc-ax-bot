@@ -191,6 +191,40 @@ class BriefingTest(BotTestCase):
             self.assertIn("\\n  *필수 재료:*", dinner_blocks_json)
             self.assertIn("briefing_recipe_0", dinner_blocks_json)
 
+    @mock.patch.object(core, "slack_api", return_value={"ok": True, "ts": "400.1"})
+    def test_per_category_weekdays_filter(self, api):
+        (self.data_dir / "2026-12-21.json").write_text(
+            json.dumps({
+                "date": "2026-12-21",
+                "categories": {"popup": {"title": "팝업", "highlights": ["요약"], "items": []}},
+            }, ensure_ascii=False),
+            encoding="utf-8",
+        )
+        cfg = {
+            "briefing": {
+                "enabled": True,
+                "send_time": "09:00",
+                "weekdays_only": True,
+                "data_dir": str(self.data_dir),
+                "channels": {
+                    "popup": {"channel": "C_POPUP", "send_time": "10:00", "weekdays": [0]},  # 월요일만
+                },
+            }
+        }
+        with mock.patch.dict(core.CONFIG, cfg, clear=False):
+            # 목요일(12/17)에는 발송 안 함
+            (self.data_dir / "2026-12-17.json").write_text(
+                json.dumps({"date": "2026-12-17", "categories": {"popup": {"title": "팝업", "highlights": ["요약"], "items": []}}}, ensure_ascii=False),
+                encoding="utf-8",
+            )
+            briefing.tick(datetime(2026, 12, 17, 10, 0, tzinfo=core.KST))
+            self.assertEqual(api.call_count, 0)
+
+            # 월요일(12/21)에는 발송함
+            briefing.tick(datetime(2026, 12, 21, 10, 0, tzinfo=core.KST))
+            self.assertEqual(api.call_count, 1)
+            self.assertEqual(api.call_args_list[0].args[1]["channel"], "C_POPUP")
+
     @mock.patch.object(core, "open_view")
     @mock.patch.object(briefing, "_fetch_recipe_ldjson", return_value=(["김치 200g", "두부 반모"], ["김치를 볶는다.", "물을 붓고 끓인다."]))
     def test_dinner_recipe_button_opens_modal(self, _fetch, open_view):
