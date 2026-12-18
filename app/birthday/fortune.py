@@ -62,15 +62,16 @@ LUCKY_COLORS = ["스카이 블루", "세이지 그린", "크림 옐로우", "라
 LUCKY_ITEMS = ["따뜻한 아메리카노", "달달한 초콜릿", "깔끔한 메모지", "향기로운 핸드크림", "이어폰 플레이리스트", "시원한 물 한 컵"]
 
 
-def load() -> dict[str, list[str]]:
+def load() -> dict[str, Any]:
     return json.loads(FORTUNE_PATH.read_text(encoding="utf-8")) if FORTUNE_PATH.exists() else {}
 
 
-def save(data: dict[str, list[str]]) -> None:
+def save(data: dict[str, Any]) -> None:
     FORTUNE_PATH.parent.mkdir(parents=True, exist_ok=True)
-    if len(data) > 30:
-        keys = sorted(data)[-30:]
-        data = {k: data[k] for k in keys}
+    date_keys = sorted(k for k in data if k != "prompted")
+    if len(date_keys) > 30:
+        keep = set(date_keys[-30:]) | {"prompted"}
+        data = {k: v for k, v in data.items() if k in keep}
     tmp = FORTUNE_PATH.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
     tmp.replace(FORTUNE_PATH)
@@ -130,19 +131,33 @@ def fortune_blocks(uid: str, month: int, day: int, today: date) -> tuple[str, li
     return header, blocks
 
 
+def _missing_birthday_blocks(uid: str) -> tuple[str, list[dict[str, Any]]]:
+    text = f"🎂 <@{uid}> 님, 생일을 등록해 두시면 매일 아침 10시에 오늘의 운세를 보내드려요!"
+    blocks = [
+        {"type": "section", "text": {"type": "mrkdwn", "text": (
+            f"🎂 *<@{uid}> 님, 아직 생일이 등록되어 있지 않아요!*\n\n"
+            "생일을 등록해 두시면 평일 오전 10시마다 별자리 기반 *오늘의 운세*를 DM으로 챙겨드릴게요 🔮"
+        )}},
+        {"type": "actions", "elements": [
+            {"type": "button", "action_id": "bday_open_modal", "style": "primary",
+             "text": {"type": "plain_text", "text": "🎂 내 생일 등록하기", "emoji": True}},
+        ]},
+    ]
+    return text, blocks
+
+
 def fortune_tick(now: datetime) -> None:
-    """평일 오전 10시(공휴일 제외)에 생일이 등록된 팀원에게 개인별 오늘의 운세를 DM으로 보낸다."""
+    """평일 오전 10시(공휴일 제외)에 생일이 등록된 팀원에게는 오늘의 운세를, 미등록 팀원에게는 등록 안내를 DM으로 보낸다."""
     if now.weekday() >= 5 or briefing.is_korean_holiday(now.date()):
         return
     if not FORTUNE_AT <= (now.hour, now.minute) < FORTUNE_UNTIL:
         return
     users = birthday.load().get("users") or {}
-    if not users:
-        return
     day_str = now.date().isoformat()
     with _lock:
         sent = load()
         already = set(sent.get(day_str, []))
+        prompted = set(sent.get("prompted", []))
         changed = False
         for uid, info in users.items():
             if uid in already:
@@ -159,6 +174,28 @@ def fortune_tick(now: datetime) -> None:
                 core.log(f"오늘의 운세 DM 전송 → {uid}")
             except Exception as exc:
                 core.log(f"오늘의 운세 DM 실패({uid}): {exc}")
+
+        # 생일 미등록 팀원에게 1회 생일 등록 안내 DM
+        try:
+            members = (core.slack_api("users.list", {}) or {}).get("members") or []
+        except Exception:
+            members = []
+        for m in members:
+            uid = str(m.get("id") or "")
+            if not uid or uid == "USLACKBOT" or m.get("deleted") or m.get("is_bot"):
+                continue
+            if uid in users or uid in prompted:
+                continue
+            fallback, blocks = _missing_birthday_blocks(uid)
+            try:
+                core.slack_api("chat.postMessage", {"channel": uid, "text": fallback, "blocks": blocks})
+                prompted.add(uid)
+                changed = True
+                core.log(f"생일 미등록 안내 DM 전송 → {uid}")
+            except Exception as exc:
+                core.log(f"생일 미등록 안내 DM 실패({uid}): {exc}")
+
         if changed:
             sent[day_str] = sorted(already)
+            sent["prompted"] = sorted(prompted)
             save(sent)
