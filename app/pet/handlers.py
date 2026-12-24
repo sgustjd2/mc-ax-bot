@@ -110,6 +110,16 @@ def pet_care(aid: str, user: str, url: str) -> None:
         result = pet.wear(user, aid[10:])
         note = {"on": f"{icon} *{label}* 을(를) 입혔어요", "off": f"{icon} *{label}* 을(를) 벗겼어요", "none": "없는 아이템이에요"}[result]
         core.respond(url, "펫 상점", pet.shop_blocks(user, note), replace=True)
+    elif aid == "pet_draw":
+        out = pet.draw(user)
+        if not out["ok"]:
+            note = "🌅 먼저 출석하면 뽑을 수 있어요" if out["why"] == "checkin" else "🍀 오늘 뽑기는 이미 했어요. 내일 또!"
+        elif out["item"]:
+            icon, label, _ = pet.SHOP[out["item"]]
+            note = f"🎉 *한정 아이템 {icon} {label}* 당첨! 상점에서 입힐 수 있어요"
+        else:
+            note = f"🍀 *+{out['coins']}코인*을 뽑았어요!"
+        pet_reply(url, user, note)
     elif aid == "pet_help":
         core.respond(url, "펫 안내", pet.help_blocks() + [{"type": "actions", "elements": [{
             "type": "button", "action_id": "pet_card", "text": {"type": "plain_text", "text": "🐣 내 펫 보기"}}]}], replace=True)

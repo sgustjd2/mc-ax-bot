@@ -47,7 +47,9 @@ RPS_NAMES = ["✌️ 가위", "✊ 바위", "🖐️ 보"]
 QUEST_POOL = {"rps": "🎮 가위바위보", "play": "🎲 뽑기", "lunch": "🍽️ 점심 투표", "gift_send": "🎁 선물"}
 QUEST_BONUS = (5, 10)  # (XP, 코인) — 퀘스트 3개를 모두 끝내면 하루 한 번
 SHOP = {"flower": ("🌸", "꽃", 15), "ribbon": ("🎀", "리본", 20), "scarf": ("🧣", "목도리", 25),
-        "hat": ("🎩", "모자", 30), "glasses": ("🕶️", "선글라스", 40), "crown": ("👑", "왕관", 100)}
+        "hat": ("🎩", "모자", 30), "glasses": ("🕶️", "선글라스", 40), "crown": ("👑", "왕관", 100),
+        # 값 0 = 행운 뽑기에서만 나오는 한정 아이템
+        "pin": ("🍀", "네잎 머리핀", 0), "balloon": ("🎈", "풍선", 0), "star": ("🌟", "별 장식", 0)}
 MAX_WORN = 3
 BADGES = {  # id → (이모지, 이름, 설명, 세는 항목, 필요 횟수)
     "lunch7": ("🍽️", "점심 단골", "점심 투표 7번 참여", "lunch_any", 7),
@@ -475,7 +477,7 @@ def buy(uid: str, item: str) -> str:
         pet = pets.setdefault(uid, _new(uid, today()))
         if item in pet.get("items", []):
             return "owned"
-        if pet.get("coins", 0) < SHOP[item][2]:
+        if not SHOP[item][2] or pet.get("coins", 0) < SHOP[item][2]:
             return "poor"
         pet["coins"] -= SHOP[item][2]
         pet.setdefault("items", []).append(item)
@@ -506,6 +508,37 @@ def wear(uid: str, item: str) -> str:
             result = "on"
         _save(pets)
         return result
+
+
+# ── 행운 뽑기 ───
+# 티타임용 가벼운 재미. XP는 주지 않아 월간 순위에 운이 섞이지 않는다.
+
+DRAW_COINS, DRAW_WEIGHTS = (3, 5, 10, 30, 0), (40, 30, 18, 4, 8)  # 0 = 한정 아이템
+DRAW_DUP_COINS = 15  # 이미 가진 한정 아이템이 또 나오면
+
+
+def draw(uid: str, day: date | None = None) -> dict[str, Any]:
+    """출석한 날 하루 한 번. {'ok', 'coins', 'item'} 또는 {'ok': False, 'why': 'checkin'|'done'}."""
+    day = day or today()
+    with _lock:
+        pets = _load()
+        pet = pets.setdefault(uid, _new(uid, day))
+        done = pet["log"].setdefault(day.isoformat(), {})
+        if not done.get("checkin"):
+            return {"ok": False, "why": "checkin"}
+        if done.get("draw"):
+            return {"ok": False, "why": "done"}
+        done["draw"] = 1
+        coins, item = random.choices(DRAW_COINS, weights=DRAW_WEIGHTS)[0], None
+        if not coins:
+            item = random.choice([i for i, (_, _, cost) in SHOP.items() if not cost])
+            if item in pet.get("items", []):
+                coins, item = DRAW_DUP_COINS, None
+            else:
+                pet.setdefault("items", []).append(item)
+        pet["coins"] = pet.get("coins", 0) + coins
+        _save(pets)
+        return {"ok": True, "coins": coins, "item": item}
 
 
 # ── 베프 · 펫 대결 ───────────────────────────────────────────
@@ -687,6 +720,18 @@ def _reset_pets(month: str, day: date) -> None:
     _team_path().write_text(json.dumps({"xp": 0, "born": day.isoformat()}) + "\n", encoding="utf-8")
 
 
+def title(uid: str, day: date) -> str:
+    """지난달 1~3위에게 이번 달 동안 붙는 칭호."""
+    last = prev_month(day)
+    for record in hall_load().get("history", []):
+        if record["month"] == last:
+            scores = [xp for _, xp in record.get("ranking", [])]
+            for u, xp in record.get("ranking", []):
+                if u == uid and (place := scores.index(xp)) < 3:
+                    return f"{['👑', '🥈', '🥉'][place]} {int(last[5:])}월 {['챔피언', '2위', '3위'][place]}"
+    return ""
+
+
 def settle_month(day: date) -> None:
     """지난달 1등을 한 번만 기록하고(동점이면 모두) 펫을 리셋한다. 맨 처음 실행한 달은 정산도 리셋도 하지 않는다."""
     last = prev_month(day)
@@ -786,6 +831,22 @@ def back_row() -> dict[str, Any]:
     return {"type": "actions", "elements": [{"type": "button", "action_id": "pet_card", "text": {"type": "plain_text", "text": "🐣 내 펫 보기"}}]}
 
 
+def today_block(uid: str, pet: dict[str, Any], day: date) -> dict[str, Any]:
+    """오늘 남은 놀거리를 한눈에. 뽑기를 할 수 있으면 버튼을 붙인다."""
+    done = pet["log"].get(day.isoformat(), {})
+    can_draw = bool(done.get("checkin")) and not done.get("draw")
+    left = [] if done.get("checkin") else ["🌅 출석 (하면 🍀 행운 뽑기 1번)"]
+    left += ["🍀 행운 뽑기"] if can_draw else []
+    left += [f"{label} {n}번" for kind, label in (("fish", "🎣 낚시"), ("rps", "🎮 가위바위보"), ("battle", "🥊 대결"))
+             if (n := DAILY_CAP[kind] - done.get(kind, 0)) > 0]
+    block: dict[str, Any] = {"type": "section", "text": {"type": "mrkdwn", "text":
+        "*☕ 오늘 남은 놀거리*\n" + ("  ·  ".join(left) or "다 했어요! 내일 또 만나요 👋")}}
+    if can_draw:
+        block["accessory"] = {"type": "button", "action_id": "pet_draw", "style": "primary",
+                              "text": {"type": "plain_text", "text": "🍀 뽑기"}}
+    return block
+
+
 def card_blocks(uid: str, day: date | None = None, now: datetime | None = None) -> list[dict[str, Any]]:
     """`/펫` 화면. 성장·상태·퀘스트를 나누고 각 퀘스트를 한 줄씩 보여 준다."""
     pet, day = get(uid), day or today()
@@ -817,6 +878,7 @@ def card_blocks(uid: str, day: date | None = None, now: datetime | None = None) 
     btn = lambda aid, text, **kw: {"type": "button", "action_id": aid, "text": {"type": "plain_text", "text": text}, **kw}
     blocks: list[dict[str, Any]] = [
         {"type": "header", "text": {"type": "plain_text", "text": f"{accessories(pet)}{emoji(pet)}  {name}"[:150]}},
+        *([{"type": "context", "elements": [{"type": "mrkdwn", "text": f"*{t}*"}]}] if (t := title(uid, day)) else []),
         *([img] if (img := animal_image(pet)) else []),  # 나이 단계에 맞는 동물 그림(큰 이미지)
         {"type": "section", "text": {"type": "mrkdwn", "text": f"*{stage_name(pet)}*" + (f"  ·  🎂 *{age(pet)}살*" if age(pet) else "") + f"\n{grow}"},},
         {"type": "section", "fields": [
@@ -825,6 +887,9 @@ def card_blocks(uid: str, day: date | None = None, now: datetime | None = None) 
             {"type": "mrkdwn", "text": f"*🧼  청결*\n{'💩' * poop if poop else '✨ 깨끗해요'}"},
             {"type": "mrkdwn", "text": f"*🪙  코인*\n{pet.get('coins', 0)}"}]},
         {"type": "section", "text": {"type": "mrkdwn", "text": f"*📋 오늘의 퀘스트 · {sum(quest_done(done, k) for k in qs)} / 3 완료*\n{qline}"}},
+        today_block(uid, pet, day),
+        *([{"type": "actions", "elements": go}] if (go := [btn(aid, text) for kind, aid, text in
+            (("fish", "pet_fish", "🎣 낚시"), ("battle", "pet_battle", "🥊 대결")) if done.get(kind, 0) < DAILY_CAP[kind]]) else []),
         {"type": "section", "text": {"type": "mrkdwn", "text": status}},
         {"type": "context", "elements": [{"type": "mrkdwn", "text": f"💬 {say(pet, now)}" + (f"\n{extra}" if extra else "")}]},
         {"type": "divider"},
@@ -851,6 +916,9 @@ def help_blocks() -> list[dict[str, Any]]:
          f"완료 보상 · *+{QUEST_BONUS[0]} XP · 코인 +{QUEST_BONUS[1]}*\n"
          "활동으로 모은 코인은 상점에서 쓸 수 있어요.\n"
          "출석할 때 월요일·금요일 보너스와 가끔 럭키 이벤트도 있어요."),
+        ("☕ 티타임 놀거리", "카드의 *오늘 남은 놀거리*에서 남은 횟수를 확인해요.\n"
+         "*행운 뽑기* · 출석한 날 한 번, 코인이나 한정 아이템이 나와요.\n"
+         "*칭호* · 지난달 1~3위는 한 달 동안 펫 카드에 칭호가 붙어요."),
         ("🎒 더 보기", "*이벤트* · 퀴즈·소수결로 참여 +1 XP, 정답·승리 시 총 +3 XP. 하루 최대 6 XP.\n"
          f"*상점* · 코인으로 꾸미기 아이템 구매, 최대 {MAX_WORN}개 착용.\n"
          "*대결* · 3판 2선승. 승리 +4 XP, 패배 +1 XP. 하루 3번, 같은 상대는 하루 한 번.\n"
@@ -881,9 +949,11 @@ def shop_blocks(uid: str, note: str = "") -> list[dict[str, Any]]:
                                         f"*보유 코인 · {pet.get('coins', 0)}*\n구매하면 바로 입혀 줘요. 최대 {MAX_WORN}개까지 착용할 수 있어요."}}]
     for item, (icon, name, cost) in SHOP.items():
         owned, worn = item in pet.get("items", []), item in pet.get("worn", [])
+        if not cost and not owned:
+            continue
         label, aid = (("벗기" if worn else "입히기"), f"shop_wear_{item}") if owned else (f"구매 · {cost}코인", f"shop_buy_{item}")
         state = " · ✅ 착용 중" if worn else " · 보유" if owned else ""
-        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"{icon} *{name}*\n{cost}코인{state}"},
+        blocks.append({"type": "section", "text": {"type": "mrkdwn", "text": f"{icon} *{name}*\n{f'{cost}코인' if cost else '행운 뽑기 한정'}{state}"},
                        "accessory": {"type": "button", "action_id": aid, "text": {"type": "plain_text", "text": label}}})
     blocks.append(back_row())
     return blocks
