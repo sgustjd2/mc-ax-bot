@@ -306,14 +306,22 @@ def recipe_modal(day_str: str, idx: int) -> dict[str, Any]:
     }
 
 
+def _prompt_chunks(item: dict[str, Any]) -> list[str]:
+    """프롬프트 전문을 복사하기 쉬운 코드 블록으로 나눈다(길어도 자르지 않는다)."""
+    prompt = core.esc(str(item.get("prompt") or "").strip().replace("`" * 3, "'"))
+    if not prompt:
+        return []
+    size = MAX_SECTION_CHARS - 200
+    head = f"*{core.esc(item.get('title', ''))}*\n"
+    return [f"{head if i == 0 else ''}```{prompt[i : i + size]}```" for i in range(0, len(prompt), size)]
+
+
 def thread_block_batches(cat_data: dict[str, Any], *, cat_key: str = "") -> list[list[dict[str, Any]]]:
-    """메인 카드에 다 못 실은 추가 항목만 스레드 답글 블록 배치로 만든다."""
+    """메인 카드에 다 못 실은 추가 항목과 생성 프롬프트 전문을 스레드 답글 블록 배치로 만든다."""
     items = [it for it in (cat_data.get("items") or []) if isinstance(it, dict)]
     overflow = items[MAX_MAIN_ITEMS:]
-    if not overflow:
-        return []
     lines = [_format_item_line(it, detailed=True, cat_key=cat_key) for it in overflow]
-    chunks = _chunk_lines(lines, max_chars=MAX_SECTION_CHARS)
+    chunks = _chunk_lines(lines, max_chars=MAX_SECTION_CHARS) + [c for it in items for c in _prompt_chunks(it)]
     sections = [{"type": "section", "text": {"type": "mrkdwn", "text": chunk}} for chunk in chunks]
     return [sections[i : i + MAX_BLOCKS_PER_MSG] for i in range(0, len(sections), MAX_BLOCKS_PER_MSG)]
 

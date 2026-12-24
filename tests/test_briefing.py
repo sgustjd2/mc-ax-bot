@@ -150,6 +150,13 @@ class BriefingTest(BotTestCase):
             briefing.tick(datetime(2026, 12, 25, 9, 0, tzinfo=core.KST))  # 성탄절(금요일)
             self.assertEqual(api.call_count, 0)
 
+    def test_prompt_full_text_goes_to_thread(self):
+        prompt = ("cinematic shot " * 400).strip()
+        batches = briefing.thread_block_batches({"items": [{"title": "시네마틱", "prompt": prompt}]})
+        texts = [b["text"]["text"] for batch in batches for b in batch]
+        self.assertTrue(all(len(t) <= briefing.MAX_SECTION_CHARS for t in texts))
+        self.assertEqual("".join(t.split("`" * 3)[1] for t in texts), prompt)  # 잘리지 않는다
+
     def test_thread_chunking_respects_limit(self):
         long_items = [
             {"title": f"항목 {i}", "summary": "가" * 1000, "url": "https://example.com", "tag": "태그", "source": "출처"}
