@@ -16,8 +16,10 @@ from app.birthday import tracker as birthday
 from app.briefing import sender as briefing
 from app.coffee import orders
 from app.coffee import roulette
+from app.desk import contrast
 from app.desk import memo
 from app.desk import prompts
+from app.desk import reviewer
 from app.desk import vote
 from app.events import drop
 from app.events import games
@@ -51,7 +53,9 @@ HELP_SECTIONS = [
     ("🧰 업무 도구",
      "• `/투표 A안 B안` — 버튼 투표 열기  /  `/투표 익명 A안 B안` — 이름 없이\n"
      "• `/메모 시안 전달 3시` — 그 시각에 나에게만 DM  /  `/메모` — 내 할 일 목록\n"
-     "• `/프롬프트 [검색어]` — 이미지·영상 생성 프롬프트 찾기  /  `/프롬프트 추가`"),
+     "• `/프롬프트 [검색어]` — 이미지·영상 생성 프롬프트 찾기  /  `/프롬프트 추가`\n"
+     "• `/리뷰어 @이름 @이름 [봐 줄 것]` — 봐 줄 사람 한 명 뽑기 _(최근에 뽑힌 사람은 덜 걸려요)_\n"
+     "• `/대비 #777 #fff` — 글자색과 배경색이 잘 읽히는지 확인"),
     ("🎂 팀 생일",
      "• `/생일` 또는 `/펫 생일` — 내 생일(월·일) 등록·수정 _(첫 등록 +10🪙)_\n"
      "• `/펫 생일안내` — 채널에 팀원 생일 등록 현황판 올리기\n"
@@ -115,6 +119,10 @@ def on_command(payload: dict[str, Any]) -> None:
             memo.on_command(arg, payload.get("user_id", ""), url)
         elif command == "/프롬프트":
             prompts.on_command(arg, payload.get("trigger_id", ""), url)
+        elif command == "/리뷰어":
+            reviewer.on_command(arg, payload.get("user_id", ""), url)
+        elif command == "/대비":
+            contrast.on_command(arg, url)
         elif command == "/생일":
             if arg == "안내":
                 core.respond(url, birthday.post_announce(payload.get("channel_id", "")))
