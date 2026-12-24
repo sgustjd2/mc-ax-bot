@@ -648,7 +648,7 @@ def weekly_ranking(day: date | None = None, limit: int = 5) -> list[tuple[str, i
 
 
 # ── 월간 순위 · 명예의 전당 ──────────────────────────────────
-# 순위만 매달 새로 시작한다. 펫의 XP는 건드리지 않고, 날짜별 기록(earned)에서 그 달 것만 더한다.
+# 달이 바뀌면 지난달 1등을 명예의 전당에 남기고, 펫(팀 펫 포함)은 모두 새 알부터 다시 시작한다.
 
 def prev_month(day: date) -> str:
     return (day.replace(day=1) - timedelta(days=1)).strftime("%Y-%m")
@@ -677,8 +677,18 @@ def _hall_save(hall: dict[str, Any]) -> None:
     tmp.replace(path)
 
 
+def _reset_pets(month: str, day: date) -> None:
+    """개인 펫과 팀 펫을 비운다. 직전 상태는 data/pets-<month>.json · team-<month>.json에 남긴다."""
+    for path in (PET_PATH, _team_path()):
+        backup = path.with_name(f"{path.stem}-{month}.json")
+        if path.exists() and not backup.exists():
+            backup.write_bytes(path.read_bytes())
+    _save({})
+    _team_path().write_text(json.dumps({"xp": 0, "born": day.isoformat()}) + "\n", encoding="utf-8")
+
+
 def settle_month(day: date) -> None:
-    """지난달 1등을 한 번만 기록한다(동점이면 모두). 맨 처음 실행한 달부터 세고, 그 전 달은 정산하지 않는다."""
+    """지난달 1등을 한 번만 기록하고(동점이면 모두) 펫을 리셋한다. 맨 처음 실행한 달은 정산도 리셋도 하지 않는다."""
     last = prev_month(day)
     with _lock:
         hall = hall_load()
@@ -690,9 +700,10 @@ def settle_month(day: date) -> None:
         rows = monthly_ranking(last, None)
         if rows:
             top = rows[0][1]
-            hall["history"].append({"month": last, "winners": [u for u, xp in rows if xp == top], "xp": top})
+            hall["history"].append({"month": last, "winners": [u for u, xp in rows if xp == top], "xp": top, "ranking": rows})
         hall["settled"] = last
-        _hall_save(hall)
+        _hall_save(hall)  # 먼저 기록: 도중에 죽어도 1등 기록은 남고, 리셋이 두 번 돌지 않는다
+        _reset_pets(last, day)
 
 
 def claim_month_post(day: date) -> dict[str, Any] | None:
@@ -720,9 +731,13 @@ def hall_text() -> str:
 def month_result_blocks(record: dict[str, Any]) -> list[dict[str, Any]]:
     month = int(record["month"][5:])
     winners = " · ".join(f"<@{u}>" for u in record["winners"])
+    rows = record.get("ranking", [])
+    scores = [xp for _, xp in rows]
+    ranks = "\n".join(f"{scores.index(xp) + 1}위 · <@{u}> · {xp} XP" for u, xp in rows[:40])  # 동점은 같은 등수
     return [{"type": "header", "text": {"type": "plain_text", "text": f"👑 {month}월 펫 1등"}},
             {"type": "section", "text": {"type": "mrkdwn", "text":
-                f"{winners} 님이 *{record['xp']} XP*로 {month}월 1등이에요! 🎉\n순위는 새로 시작해요. 펫은 그대로 계속 자라요."}},
+                f"{winners} 님이 *{record['xp']} XP*로 {month}월 1등이에요! 🎉\n순위도 펫도 새로 시작해요. `/펫`으로 새 알을 받아 가세요 🥚"}},
+            *([{"type": "section", "text": {"type": "mrkdwn", "text": f"*📊 {month}월 전체 순위*\n{ranks}"}}] if ranks else []),
             {"type": "section", "text": {"type": "mrkdwn", "text": hall_text()}}]
 
 
@@ -841,13 +856,13 @@ def help_blocks() -> list[dict[str, Any]]:
          "*대결* · 3판 2선승. 승리 +4 XP, 패배 +1 XP. 하루 3번, 같은 상대는 하루 한 번.\n"
          "*베프* · 같은 점심 후보를 골라 뽑힌 횟수가 3번 이상이면 표시돼요.\n"
          f"*도감* · 업적을 모아요. 달성할 때마다 코인 +{BADGE_COINS}."),
-        ("🏆 순위 · 명예의 전당", "순위는 *매달 1일* 새로 시작해요. 펫의 XP와 나이는 그대로예요.\n"
-         "매달 1등은 *명예의 전당*에 👑 횟수로 쌓여요."),
+        ("🏆 순위 · 명예의 전당", "*매달 1일*에 순위와 펫이 모두 새로 시작해요. XP·나이·코인·아이템·업적·도감·팀 펫이 처음으로 돌아가요.\n"
+         "매달 1등은 *명예의 전당*에 👑 횟수로 남아요."),
         ("🌱 성장 단계", "\n".join(
             f"• {name} · {stage_age}살 · 누적 {need} XP"
             for (need, _, name), stage_age in zip(STAGES[1:], STAGE_AGES[1:]))),
         ("💤 쉬는 시간", "밤 9시부터 아침 8시까지 자요. 출석과 상점은 언제든 이용할 수 있어요.\n"
-         "펫은 죽지 않고 XP도 줄지 않아요. 천천히 함께 키워요."),
+         "펫은 죽지 않아요. 매달 1일 새 알로 다시 시작해요."),
     ]
     return [
         {"type": "header", "text": {"type": "plain_text", "text": "🥚 펫 키우는 법"}},
