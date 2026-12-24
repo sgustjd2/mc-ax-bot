@@ -455,13 +455,20 @@ class HallOfFameTest(BotTestCase):
         # 토요일에는 기록만 하고, 공지는 다음 평일 9시 이후에 한 번만
         tick(2027, 1, 2, 10, 0)
         self.assertEqual(sorted(pet.hall_wins()), [("U1", 1), ("U2", 1)])
+        # 달이 바뀌면 펫과 팀 펫은 처음부터, 직전 상태는 백업에 남는다
+        self.assertEqual(pet._load(), {})
+        self.assertEqual(pet.team_get()["xp"], 0)
+        self.assertIn("U1", json.loads(pet.PET_PATH.with_name("pets-2026-12.json").read_text(encoding="utf-8")))
+        pet.award("U3", "snack", d(2027, 1, 2), xp=500)
+        tick(2027, 1, 3, 10, 0)
+        self.assertEqual(pet.get("U3")["xp"], 500)  # 같은 달에는 다시 리셋하지 않는다
         tick(2027, 1, 4, 8, 0)
         self.assertFalse(api.called)
         tick(2027, 1, 4, 9, 1)
         tick(2027, 1, 4, 9, 2)
         self.assertEqual(api.call_count, 1)
         posted = json.dumps(api.call_args.args[1], ensure_ascii=False)
-        for word in ("12월 펫 1등", "<@U1>", "<@U2>", "20 XP"):
+        for word in ("12월 펫 1등", "<@U1>", "<@U2>", "20 XP", "3위 · <@U3> · 5 XP"):
             self.assertIn(word, posted)
         screen = json.dumps(pet.ranking_blocks(d(2027, 1, 4)), ensure_ascii=False)
         for word in ("1월 순위", "500 XP", "명예의 전당", "1번"):
@@ -469,4 +476,4 @@ class HallOfFameTest(BotTestCase):
         # 다음 달에도 쌓인다
         tick(2027, 2, 1, 10, 0)
         self.assertEqual(dict(pet.hall_wins()), {"U1": 1, "U2": 1, "U3": 1})
-        self.assertEqual(pet.get("U3")["xp"], 505)  # 펫 XP는 초기화되지 않는다(12월 5 + 1월 500)
+        self.assertEqual(pet._load(), {})  # 다음 달에도 리셋
