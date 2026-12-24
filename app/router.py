@@ -16,6 +16,9 @@ from app.birthday import tracker as birthday
 from app.briefing import sender as briefing
 from app.coffee import orders
 from app.coffee import roulette
+from app.desk import memo
+from app.desk import prompts
+from app.desk import vote
 from app.events import drop
 from app.events import games
 from app.lunch import polls
@@ -45,6 +48,10 @@ HELP_SECTIONS = [
      "• `/펫 낚시` — 탐험·낚시 & 16종 수집 도감 _(하루 3회)_\n"
      "• `/펫 이름 몽실` — 이름 짓기  /  `/펫 순위` · `/펫 팀`\n"
      "• 순위는 *매달 1일* 새로 시작하고, 월간 1등은 *명예의 전당*에 횟수로 남아요."),
+    ("🧰 업무 도구",
+     "• `/투표 A안 B안` — 버튼 투표 열기  /  `/투표 익명 A안 B안` — 이름 없이\n"
+     "• `/메모 시안 전달 3시` — 그 시각에 나에게만 DM  /  `/메모` — 내 할 일 목록\n"
+     "• `/프롬프트 [검색어]` — 이미지·영상 생성 프롬프트 찾기  /  `/프롬프트 추가`"),
     ("🎂 팀 생일",
      "• `/생일` 또는 `/펫 생일` — 내 생일(월·일) 등록·수정 _(첫 등록 +10🪙)_\n"
      "• `/펫 생일안내` — 채널에 팀원 생일 등록 현황판 올리기\n"
@@ -82,7 +89,7 @@ def help_blocks() -> list[dict[str, Any]]:
 
 def on_command(payload: dict[str, Any]) -> None:
     command, arg, url = payload.get("command"), (payload.get("text") or "").strip(), payload.get("response_url", "")
-    core.log(f"{command} {arg!r} from {payload.get('user_name')} ({payload.get('user_id')})")
+    core.log(f"{command} {'(내용 숨김)' if command == '/메모' else repr(arg)} from {payload.get('user_name')} ({payload.get('user_id')})")
     try:
         if command == "/맛집추가":
             core.open_view(payload["trigger_id"], forms.place_view(None, {"url": url}))
@@ -102,6 +109,12 @@ def on_command(payload: dict[str, Any]) -> None:
                     core.respond(url, "최신 패치노트", notice.patch_note_blocks())
             else:
                 handlers.on_pet_command(payload, arg, url)
+        elif command == "/투표":
+            vote.on_command(arg, payload.get("user_id", ""), url)
+        elif command == "/메모":
+            memo.on_command(arg, payload.get("user_id", ""), url)
+        elif command == "/프롬프트":
+            prompts.on_command(arg, payload.get("trigger_id", ""), url)
         elif command == "/생일":
             if arg == "안내":
                 core.respond(url, birthday.post_announce(payload.get("channel_id", "")))
@@ -139,13 +152,22 @@ def on_command(payload: dict[str, Any]) -> None:
 def on_action(payload: dict[str, Any]) -> None:
     action, url, user = payload["actions"][0], payload.get("response_url", ""), payload["user"]["id"]
     aid = action.get("action_id")
-    core.log(f"버튼 {aid} {action.get('value') or (action.get('selected_option') or {}).get('value')} from {user}")
+    if (aid or "").startswith("vote_pick_"):  # 익명 투표일 수 있어 누가 무엇을 골랐는지 남기지 않는다
+        core.log("버튼 vote_pick")
+    else:
+        core.log(f"버튼 {aid} {action.get('value') or (action.get('selected_option') or {}).get('value')} from {user}")
     menu = aid == "pet_menu"
     if menu:  # 🎒 더 보기 메뉴: 고른 항목을 버튼처럼 처리한다
         aid = action["selected_option"]["value"]
     try:
         if aid == "pet_events":
             core.respond(url, "함께 놀고 펫 키우기", games.menu_blocks(), replace=True)
+        elif aid.startswith("vote_"):
+            vote.on_action(aid, action.get("value", ""), user, url)
+        elif aid.startswith("memo_"):
+            memo.on_action(aid, action.get("value", ""), user, url)
+        elif aid.startswith("prompt_"):
+            prompts.on_action(aid, action.get("value", ""), user, payload.get("trigger_id", ""), url)
         elif aid == "evt_start_drop":
             core.respond(url, drop.start_drop((payload.get("channel") or {}).get("id", "")))
         elif aid.startswith("evt_start_"):
@@ -277,6 +299,12 @@ def handle_interactive(payload: dict[str, Any]) -> tuple[dict[str, Any] | None, 
             if len(users) < 2:
                 return {"response_action": "errors", "errors": {"who": "2명 이상 골라 주세요"}}, None
             return None, (roulette.after_coffee, (users, meta.get("url", ""), user, meta.get("channel", "")))
+        if view.get("callback_id") == "desk_prompt":
+            vals = view["state"]["values"]
+            blank = {k: "내용을 적어 주세요" for k in ("title", "prompt") if not (vals[k]["v"].get("value") or "").strip()}
+            if blank:
+                return {"response_action": "errors", "errors": blank}, None
+            return None, (prompts.after_add, (vals, user, meta.get("url", "")))
         if view.get("callback_id") == "matzip_coffee_order":
             vals = view["state"]["values"]
             menu = (vals["menu"]["v"].get("value") or "").strip()

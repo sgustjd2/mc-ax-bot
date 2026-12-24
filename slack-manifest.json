@@ -63,6 +63,24 @@
         "usage_hint": "비우면 내 생일 등록 | 안내"
       },
       {
+        "command": "/투표",
+        "description": "버튼으로 고르는 빠른 투표 (mc-ax)",
+        "should_escape": false,
+        "usage_hint": "A안 B안 | 질문? 가, 나 | 익명 A안 B안"
+      },
+      {
+        "command": "/메모",
+        "description": "나만 보는 할 일 · 시각이 되면 DM (mc-ax)",
+        "should_escape": false,
+        "usage_hint": "시안 전달 3시 | 회의록 30분 뒤 | 비우면 목록"
+      },
+      {
+        "command": "/프롬프트",
+        "description": "이미지·영상 생성 프롬프트 검색 (mc-ax)",
+        "should_escape": false,
+        "usage_hint": "클레이 | 영상 | 추가"
+      },
+      {
         "command": "/한식",
         "description": "회사 주변 한식 맛집 목록 (mc-ax)",
         "usage_hint": "도보 5분 | 별점순 | 포장",
