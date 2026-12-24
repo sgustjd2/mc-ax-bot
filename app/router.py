@@ -209,7 +209,7 @@ def on_action(payload: dict[str, Any]) -> None:
                 title, blocks = polls.lunch_blocks(poll)
                 core.respond(url, title, blocks, public=True, replace=True)
         elif aid in {"pet_pat", "pet_treat", "pet_clean", "pet_rps", "pet_card", "pet_help", "pet_shop", "pet_dex",
-                     "pet_fish", "pet_fish_cast", "pet_fish_dex"} \
+                     "pet_fish", "pet_fish_cast", "pet_fish_dex", "pet_draw"} \
                 or aid.startswith(("rps_", "shop_buy_", "shop_wear_")):
             handlers.pet_care(aid, user, url)
         elif aid == "daily_checkin":

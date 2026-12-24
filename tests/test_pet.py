@@ -68,7 +68,7 @@ class PetTest(BotTestCase):
         blocks = pet.card_blocks("U1", wed, datetime(2026, 12, 9, 9, tzinfo=core.KST))
         self.assertIn("💬", json.dumps(blocks, ensure_ascii=False))
         ids = [e["action_id"] for row in blocks if row["type"] == "actions" for e in row["elements"]]
-        self.assertEqual(ids, ["pet_treat", "pet_rps", "pet_clean", "pet_pat", "pet_menu"])
+        self.assertEqual(ids, ["pet_fish", "pet_battle", "pet_treat", "pet_rps", "pet_clean", "pet_pat", "pet_menu"])
         menu = blocks[-1]["elements"][0]
         self.assertEqual([o["value"] for o in menu["options"]],
                          ["pet_fish", "pet_events", "pet_shop", "pet_battle", "pet_gift", "pet_dex", "pet_bday", "pet_team", "pet_rank", "pet_help"])
@@ -428,6 +428,46 @@ class PetTest(BotTestCase):
         self.assertEqual(pet.badge(pet.get("U1")), " ✨우등")
         self.assertIn("🎂 *20살*", json.dumps(pet.card_blocks("U1"), ensure_ascii=False))
         self.assertIn("(20살)으로 자랐어요", json.dumps(handlers.feed_note(res, "x"), ensure_ascii=False))
+
+
+class TeatimeTest(BotTestCase):
+    @mock.patch.object(core, "respond")
+    def test_draw_title_and_today(self, respond):
+        d = pet.date
+        mon = d(2027, 1, 4)
+        self.assertEqual(pet.draw("U1", mon), {"ok": False, "why": "checkin"})
+        self.assertNotIn("accessory", pet.today_block("U1", pet.get("U1"), mon))
+        pet.checkin("U1", mon)
+        self.assertEqual(pet.today_block("U1", pet.get("U1"), mon)["accessory"]["action_id"], "pet_draw")
+        xp, coins = pet.get("U1")["xp"], pet.get("U1")["coins"]
+        with mock.patch("random.choices", return_value=[10]):
+            self.assertEqual(pet.draw("U1", mon), {"ok": True, "coins": 10, "item": None})
+        self.assertEqual((pet.get("U1")["xp"], pet.get("U1")["coins"]), (xp, coins + 10))  # XP는 안 준다
+        self.assertEqual(pet.draw("U1", mon)["why"], "done")
+        # 한정 아이템: 살 수 없고, 뽑으면 상점에 보이고, 중복은 코인
+        self.assertEqual(pet.buy("U1", "pin"), "poor")
+        self.assertNotIn("네잎 머리핀", json.dumps(pet.shop_blocks("U1"), ensure_ascii=False))
+        for day, want in ((d(2027, 1, 5), "pin"), (d(2027, 1, 6), None)):
+            pet.checkin("U1", day)
+            with mock.patch("random.choices", return_value=[0]), mock.patch("random.choice", return_value="pin"):
+                out = pet.draw("U1", day)
+            self.assertEqual(out["item"], want)
+        self.assertEqual(out["coins"], pet.DRAW_DUP_COINS)
+        self.assertIn("네잎 머리핀", json.dumps(pet.shop_blocks("U1"), ensure_ascii=False))
+        # 횟수를 다 쓰면 바로가기 버튼이 사라진다
+        data = pet._load(); data["U1"]["log"].setdefault(mon.isoformat(), {}).update(fish=3, battle=3); pet._save(data)
+        ids = [e["action_id"] for b in pet.card_blocks("U1", mon) if b["type"] == "actions" for e in b["elements"]]
+        self.assertNotIn("pet_fish", ids)
+        self.assertNotIn("pet_battle", ids)
+        # 버튼이 연결돼 있다
+        router.on_action({"actions": [{"action_id": "pet_draw"}], "response_url": "u", "user": {"id": "U9"}})
+        self.assertIn("먼저 출석", json.dumps(respond.call_args.args[2], ensure_ascii=False))
+        # 칭호는 다음 달 동안만
+        pet._hall_save({"settled": "2026-12", "posted": "2026-12", "history": [
+            {"month": "2026-12", "winners": ["U1"], "xp": 9, "ranking": [["U1", 9], ["U2", 5], ["U3", 3], ["U4", 1]]}]})
+        self.assertEqual([pet.title(u, mon) for u in ("U1", "U2", "U4")], ["👑 12월 챔피언", "🥈 12월 2위", ""])
+        self.assertEqual(pet.title("U1", d(2027, 2, 1)), "")
+        self.assertIn("12월 챔피언", json.dumps(pet.card_blocks("U1", mon), ensure_ascii=False))
 
 
 class HallOfFameTest(BotTestCase):
