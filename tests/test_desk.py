@@ -6,8 +6,10 @@ from unittest import mock
 
 from app import core
 from app import router
+from app.desk import contrast
 from app.desk import memo
 from app.desk import prompts
+from app.desk import reviewer
 from app.desk import store
 from app.desk import vote
 from tests.helpers import BotTestCase
@@ -122,3 +124,43 @@ class PromptTest(BotTestCase):
             self.assertEqual(len(prompts.search("로고")), 1)
             press("prompt_delete", mine, "U1")
             self.assertEqual(prompts.search("로고"), [])
+
+
+@mock.patch.object(core, "respond")
+class ReviewerTest(BotTestCase):
+    def test_pick(self, respond):
+        command("/리뷰어", "<@U1|me> <@U2|a>")  # 나를 빼면 한 명뿐
+        self.assertIn("2명 이상", respond.call_args.args[1])
+        command("/리뷰어", "<@U1|me> <@U2|a> <@U3> <!channel> 메인 시안 <https://x.test/a?b=1&amp;c=2>")
+        sent = dump(respond.call_args.args[2])
+        self.assertTrue(respond.call_args.kwargs["public"])
+        self.assertIn(store.load("reviewers")["recent"][0], {"U2", "U3"})
+        self.assertIn("메인 시안 <https://x.test/a?b=1&amp;c=2>", sent)
+        self.assertNotIn("<!channel>", sent)
+
+    def test_recent_is_less_likely(self, _):
+        self.assertEqual(reviewer.weights(["U2", "U3"], ["U2"]), [0.25, 1])
+        for _ in range(30):
+            reviewer.draw(["U2", "U3"])
+        recent = store.load("reviewers")["recent"]
+        self.assertEqual(len(recent), reviewer.RECENT)
+        self.assertEqual(set(recent), {"U2", "U3"})
+
+
+class ContrastTest(BotTestCase):
+    def test_parse(self):
+        self.assertEqual(contrast.parse("#777 fff"), ["#777777", "#FFFFFF"])
+        self.assertEqual(contrast.parse("#1a2B3c, #FFF"), ["#1A2B3C", "#FFFFFF"])
+        for bad in ("", "#777", "#777 #ffff", "#777 #fff #000", "빨강 #fff"):
+            self.assertIsNone(contrast.parse(bad), bad)
+
+    @mock.patch.object(core, "respond")
+    def test_result(self, respond):
+        self.assertAlmostEqual(contrast.ratio("#000000", "#FFFFFF"), 21)
+        command("/대비", "#777 #fff")  # 4.478 → 본문은 실패, 큰 글자는 통과
+        sent = dump(respond.call_args.args[2])
+        for part in ("4.47:1", "❌ 본문 글자 · 4.5", "✅ 큰 글자"):
+            self.assertIn(part, sent)
+        self.assertFalse(respond.call_args.kwargs.get("public"))
+        command("/대비", "#767676 #fff")
+        self.assertIn("✅ 본문 글자 · 4.5", dump(respond.call_args.args[2]))

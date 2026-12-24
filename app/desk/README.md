@@ -7,6 +7,8 @@
 | `/투표 A안 B안` · `/투표 질문? 가, 나` · `/투표 익명 …` | 버튼 투표. 연 사람만 마감 | `vote.py` |
 | `/메모 시안 전달 3시` · `30분 뒤` · `내일 오전 10시` | 나만 보는 할 일, 시각이 되면 DM | `memo.py` |
 | `/프롬프트` · `/프롬프트 클레이` · `/프롬프트 추가` | 월요일 브리핑 프롬프트 + 팀원 추가분 검색 | `prompts.py` |
+| `/리뷰어 @민수 @영희 [봐 줄 것]` | 나를 뺀 후보 중 한 명 뽑기, 최근 뽑힌 사람은 확률이 낮다 | `reviewer.py` |
+| `/대비 #777 #fff` | 글자색·배경색 명암비(WCAG), 나에게만 보임 | `contrast.py` |
 
-- 데이터: `data/votes.json` · `data/memos.json` · `data/prompts.json`
+- 데이터: `data/votes.json` · `data/memos.json` · `data/prompts.json` · `data/reviewers.json`
 - 메모 내용은 로그에 남기지 않는다. 익명 투표는 이름을 로그에 남기지 않고 파일에는 해시로만 둔다.

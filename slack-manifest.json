@@ -81,6 +81,18 @@
         "usage_hint": "클레이 | 영상 | 추가"
       },
       {
+        "command": "/리뷰어",
+        "description": "시안·코드 봐 줄 사람 한 명 뽑기 (mc-ax)",
+        "should_escape": true,
+        "usage_hint": "@민수 @영희 메인 시안"
+      },
+      {
+        "command": "/대비",
+        "description": "글자색·배경색 명암비 확인 (mc-ax)",
+        "should_escape": false,
+        "usage_hint": "#777 #fff"
+      },
+      {
         "command": "/한식",
         "description": "회사 주변 한식 맛집 목록 (mc-ax)",
         "usage_hint": "도보 5분 | 별점순 | 포장",

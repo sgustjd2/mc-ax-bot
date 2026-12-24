@@ -10,7 +10,7 @@
 | 🍽️ 점심 투표 | `/같이점심 @이름` · `/점심` | 부른 사람을 멘션해 후보 3곳 투표 | [app/lunch](app/lunch/README.md) |
 | ☕ 커피 뽑기 | `/커피` | 고른 사람 중 한 명이 쏘기 | [app/coffee](app/coffee/README.md) |
 | 🎲 이벤트 | `/펫 이벤트` · `/펫 퀴즈` · `/펫 소수결` | 함께 놀고 펫 XP 받기 | [app/events](app/events/README.md) |
-| 🧰 업무 도구 | `/투표` `/메모` `/프롬프트` | 빠른 투표, 나만 보는 할 일 알림, 생성 프롬프트 검색 | [app/desk](app/desk/README.md) |
+| 🧰 업무 도구 | `/투표` `/메모` `/프롬프트` `/리뷰어` `/대비` | 빠른 투표, 나만 보는 할 일 알림, 생성 프롬프트 검색, 리뷰어 뽑기, 색 대비 검사 | [app/desk](app/desk/README.md) |
 | 🐣 다마고치 | `/펫` | 활동하면 자라는 동물, 퀘스트·상점·대결 | [app/pet](app/pet/README.md) |
 
 ## 폴더 구조
