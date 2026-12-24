@@ -7,6 +7,7 @@ from unittest import mock
 from app import core
 from app.birthday import tracker as birthday
 from app.coffee import orders
+from app.desk import store as desk_store
 from app.events import drop
 from app.events import games
 from app.lunch import polls
@@ -41,6 +42,7 @@ class BotTestCase(unittest.TestCase):
                         mock.patch.object(wellness, "WELLNESS_PATH", tmp / "wellness.json"),
                         mock.patch.object(drop, "DROP_PATH", tmp / "lucky_drop.json"),
                         mock.patch.object(games, "STATE_PATH", tmp / "events.json"),
+                        mock.patch.object(desk_store, "DATA_DIR", tmp),
                         mock.patch.object(notice, "NOTICE_PATH", tmp / "notice.json"),
                         mock.patch.object(pet, "quests", lambda uid, day: ["checkin", "_a", "_b"]),  # 퀘스트 보너스가 XP 계산에 안 섞이게
                         mock.patch.object(core, "log")]
